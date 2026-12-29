@@ -1,0 +1,2189 @@
+import { ListView, LineEdit } from "std-widgets.slint";
+import { Theme } from "tokens.slint";
+import {
+    IconGrid, IconList, IconHeart, IconPlus, IconTrash, IconPencil, IconClose,
+} from "icons.slint";
+
+export struct SongRowItem {
+    index: int,
+    title: string,
+    artist: string,
+    album: string,
+    duration: string,
+    is-favourite: bool,
+    has-lyrics: bool,
+    cover: image,
+    has-real-cover: bool,
+}
+
+export struct AlbumGridItem {
+    index: int,
+    title: string,
+    artist: string,
+    song-count: int,
+    cover: image,
+    has-real-cover: bool,
+}
+
+export struct AlbumRowFive {
+    has-0: bool,
+    item-0: AlbumGridItem,
+    has-1: bool,
+    item-1: AlbumGridItem,
+    has-2: bool,
+    item-2: AlbumGridItem,
+    has-3: bool,
+    item-3: AlbumGridItem,
+    has-4: bool,
+    item-4: AlbumGridItem,
+}
+
+export struct SongGridRowFive {
+    has-0: bool,
+    item-0: SongRowItem,
+    has-1: bool,
+    item-1: SongRowItem,
+    has-2: bool,
+    item-2: SongRowItem,
+    has-3: bool,
+    item-3: SongRowItem,
+    has-4: bool,
+    item-4: SongRowItem,
+}
+
+export struct ArtistRowItem {
+    index: int,
+    name: string,
+    song-count: int,
+}
+
+export struct PlaylistSummaryItem {
+    id: string,
+    name: string,
+    song-count: int,
+}
+
+component CoverTile inherits Rectangle {
+    in property <image> cover;
+    in property <bool> has-real-cover: false;
+    in property <string> fallback-sub: "";
+
+    border-radius: Theme.radius-md;
+    clip: true;
+    background: Theme.bg-card-inset;
+
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.cover;
+        image-fit: ImageFit.cover;
+    }
+
+    if !root.has-real-cover : Rectangle {
+        x: 0px;
+        y: parent.height - min(62px, parent.height * 0.44);
+        width: parent.width;
+        height: min(62px, parent.height * 0.44);
+        background: @linear-gradient(180deg, Theme.cover-scrim-top 0%, Theme.cover-scrim-bottom 100%);
+
+        VerticalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-bottom: 8px;
+            alignment: end;
+            spacing: 1px;
+
+            Text {
+                text: "Local Library";
+                font-size: 12px;
+                font-weight: 800;
+                color: Theme.cover-overlay-title;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.fallback-sub == "" ? "Unknown Artist" : root.fallback-sub;
+                font-size: 10px;
+                color: Theme.cover-overlay-sub;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+component BackPillButton inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+
+    height: 32px;
+    width: txt.preferred-width + 28px;
+    border-radius: Theme.radius-pill;
+    background: touch.has-hover ? Theme.bg-surface-hover : Theme.bg-card;
+    border-width: 1px;
+    border-color: Theme.border-control;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    txt := Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.label;
+        font-size: 12px;
+        font-weight: 600;
+        color: Theme.text-primary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// Fixed, identically computed column geometry shared by header and every row:
+//   left pad: 16px, right pad: 16px, LRC badge: 42px, action area (heart + playlist): 64px,
+//   5 gaps (4*12px + 8px): 56px => fixed overhead 188px
+//   Time: 52px, Artist: 23% of text-w, Album: 23% of text-w, Title: remaining (~54% - 52px)
+component SongListHeader inherits Rectangle {
+    in property <length> row-width: self.width;
+
+    property <length> text-w: max(200px, root.row-width - 188px);
+    property <length> time-w: 52px;
+    property <length> artist-w: text-w * 0.23;
+    property <length> album-w: text-w * 0.23;
+    property <length> title-w: max(80px, text-w - artist-w - album-w - time-w);
+
+    height: 34px;
+    background: Theme.bg-card-inset;
+
+    Rectangle {
+        x: 16px;
+        y: 0px;
+        width: root.title-w;
+        height: parent.height;
+        clip: true;
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: "Title";
+            font-size: Theme.text-caption;
+            font-weight: 700;
+            color: Theme.text-muted;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    Rectangle {
+        x: 16px + root.title-w + 12px;
+        y: 0px;
+        width: root.artist-w;
+        height: parent.height;
+        clip: true;
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: "Artist";
+            font-size: Theme.text-caption;
+            font-weight: 700;
+            color: Theme.text-muted;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    Rectangle {
+        x: 16px + root.title-w + 12px + root.artist-w + 12px;
+        y: 0px;
+        width: root.album-w;
+        height: parent.height;
+        clip: true;
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: "Album";
+            font-size: Theme.text-caption;
+            font-weight: 700;
+            color: Theme.text-muted;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    Rectangle {
+        x: 16px + root.title-w + 12px + root.artist-w + 12px + root.album-w + 12px;
+        y: 0px;
+        width: root.time-w;
+        height: parent.height;
+        clip: true;
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: "Time";
+            font-size: Theme.text-caption;
+            font-weight: 700;
+            color: Theme.text-muted;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    Rectangle {
+        x: parent.width - 122px;
+        y: 0px;
+        width: 42px;
+        height: parent.height;
+        clip: true;
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: "LRC";
+            font-size: Theme.text-caption;
+            font-weight: 700;
+            color: Theme.text-muted;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    Rectangle {
+        x: 0px;
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.border-subtle;
+    }
+}
+
+component SongRow inherits Rectangle {
+    in property <SongRowItem> item;
+    in property <bool> show-divider: true;
+    in property <bool> show-remove: false;
+    callback clicked();
+    callback toggle-favourite();
+    callback add-to-playlist();
+    callback remove-clicked();
+
+    property <length> text-w: max(200px, self.width - 188px);
+    property <length> time-w: 52px;
+    property <length> artist-w: text-w * 0.23;
+    property <length> album-w: text-w * 0.23;
+    property <length> title-w: max(80px, text-w - artist-w - album-w - time-w);
+
+    height: 48px;
+    background: row-touch.has-hover ? Theme.bg-surface-hover : transparent;
+
+    row-touch := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: max(0px, parent.width - 80px);
+        height: parent.height;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Rectangle {
+        x: 16px;
+        y: 0px;
+        width: root.title-w;
+        height: parent.height;
+        clip: true;
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: root.item.title;
+            font-size: Theme.text-body;
+            font-weight: 600;
+            color: Theme.text-primary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    Rectangle {
+        x: 16px + root.title-w + 12px;
+        y: 0px;
+        width: root.artist-w;
+        height: parent.height;
+        clip: true;
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: root.item.artist;
+            font-size: Theme.text-card-title;
+            color: Theme.text-secondary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    Rectangle {
+        x: 16px + root.title-w + 12px + root.artist-w + 12px;
+        y: 0px;
+        width: root.album-w;
+        height: parent.height;
+        clip: true;
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: root.item.album;
+            font-size: Theme.text-card-title;
+            color: Theme.text-secondary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    Rectangle {
+        x: 16px + root.title-w + 12px + root.artist-w + 12px + root.album-w + 12px;
+        y: 0px;
+        width: root.time-w;
+        height: parent.height;
+        clip: true;
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: root.item.duration;
+            font-size: Theme.text-card-sub;
+            color: Theme.text-muted;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    // LRC lyrics badge (glows in Theme.accent when matching .lrc exists)
+    Rectangle {
+        x: parent.width - 122px;
+        y: (parent.height - 22px) / 2;
+        width: 42px;
+        height: 22px;
+        border-radius: 6px;
+        background: root.item.has-lyrics ? Theme.accent-soft : transparent;
+        border-width: 1px;
+        border-color: root.item.has-lyrics ? Theme.accent.with-alpha(0.78) : Theme.border-subtle;
+        drop-shadow-color: root.item.has-lyrics ? Theme.accent.with-alpha(0.85) : transparent;
+        drop-shadow-blur: root.item.has-lyrics ? 10px : 0px;
+
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: "LRC";
+            font-size: 9.5px;
+            font-weight: 800;
+            letter-spacing: 0.6px;
+            color: root.item.has-lyrics ? Theme.accent : Theme.text-muted;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    // Heart toggle
+    Rectangle {
+        x: parent.width - 72px;
+        y: (parent.height - 28px) / 2;
+        width: 28px;
+        height: 28px;
+        border-radius: 6px;
+        background: fav-touch.has-hover ? Theme.bg-surface : transparent;
+
+        fav-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.toggle-favourite(); }
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                alignment: center;
+                IconHeart {
+                    width: 14px;
+                    height: 14px;
+                    filled: root.item.is-favourite;
+                    icon-color: root.item.is-favourite ? Theme.accent : Theme.text-muted;
+                }
+            }
+        }
+    }
+
+    // Add to playlist (+) or Remove from playlist (trash)
+    if !root.show-remove : Rectangle {
+        x: parent.width - 42px;
+        y: (parent.height - 28px) / 2;
+        width: 28px;
+        height: 28px;
+        border-radius: 6px;
+        background: add-touch.has-hover ? Theme.bg-surface : transparent;
+
+        add-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.add-to-playlist(); }
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                alignment: center;
+                IconPlus {
+                    width: 14px;
+                    height: 14px;
+                    icon-color: Theme.text-secondary;
+                }
+            }
+        }
+    }
+
+    if root.show-remove : Rectangle {
+        x: parent.width - 42px;
+        y: (parent.height - 28px) / 2;
+        width: 28px;
+        height: 28px;
+        border-radius: 6px;
+        background: rm-touch.has-hover ? Theme.error-bg : transparent;
+
+        rm-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.remove-clicked(); }
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                alignment: center;
+                IconTrash {
+                    width: 14px;
+                    height: 14px;
+                    icon-color: rm-touch.has-hover ? Theme.error-text : Theme.text-secondary;
+                }
+            }
+        }
+    }
+
+    if root.show-divider : Rectangle {
+        x: 16px;
+        y: parent.height - 1px;
+        width: max(0px, parent.width - 32px);
+        height: 1px;
+        background: Theme.border-subtle;
+    }
+}
+
+component UniformAlbumCard inherits Rectangle {
+    in property <AlbumGridItem> album;
+    callback clicked();
+
+    border-radius: Theme.radius-lg;
+    background: touch.has-hover ? Theme.bg-surface-hover : Theme.bg-card;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+    clip: true;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    CoverTile {
+        x: 12px;
+        y: 12px;
+        width: max(40px, parent.width - 24px);
+        height: max(40px, parent.width - 24px);
+        cover: root.album.cover;
+        has-real-cover: root.album.has-real-cover;
+        fallback-sub: root.album.title != "" && root.album.title != "Unknown Album"
+            ? root.album.title
+            : root.album.artist;
+    }
+
+    Rectangle {
+        x: 12px;
+        y: max(40px, parent.width - 24px) + 20px;
+        width: max(40px, parent.width - 24px);
+        height: 18px;
+        clip: true;
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: root.album.title;
+            font-size: Theme.text-card-title;
+            font-weight: 700;
+            color: Theme.text-primary;
+            overflow: elide;
+        }
+    }
+
+    Rectangle {
+        x: 12px;
+        y: max(40px, parent.width - 24px) + 39px;
+        width: max(40px, parent.width - 24px);
+        height: 16px;
+        clip: true;
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: root.album.artist != "" ? root.album.artist : "Unknown Artist";
+            font-size: Theme.text-card-sub;
+            color: Theme.text-secondary;
+            overflow: elide;
+        }
+    }
+
+    Rectangle {
+        x: 12px;
+        y: max(40px, parent.width - 24px) + 56px;
+        width: max(40px, parent.width - 24px);
+        height: 14px;
+        clip: true;
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: root.album.song-count == 1 ? "1 song" : "\{root.album.song-count} songs";
+            font-size: Theme.text-caption;
+            color: Theme.text-muted;
+            overflow: elide;
+        }
+    }
+}
+
+component UniformSongCard inherits Rectangle {
+    in property <SongRowItem> song;
+    callback clicked();
+
+    border-radius: Theme.radius-lg;
+    background: touch.has-hover ? Theme.bg-surface-hover : Theme.bg-card;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+    clip: true;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    CoverTile {
+        x: 12px;
+        y: 12px;
+        width: max(40px, parent.width - 24px);
+        height: max(40px, parent.width - 24px);
+        cover: root.song.cover;
+        has-real-cover: root.song.has-real-cover;
+        fallback-sub: root.song.album != "" && root.song.album != "Unknown Album"
+            ? root.song.album
+            : root.song.artist;
+    }
+
+    // Corner LRC indicator on grid cards (glows in Theme.accent when lyrics exist)
+    Rectangle {
+        x: max(12px, parent.width - 58px);
+        y: 18px;
+        width: 40px;
+        height: 20px;
+        border-radius: 6px;
+        background: root.song.has-lyrics
+            ? Theme.bg-card.with-alpha(0.88).mix(Theme.accent, 0.72)
+            : Theme.bg-card.with-alpha(0.72);
+        border-width: 1px;
+        border-color: root.song.has-lyrics ? Theme.accent : Theme.border-subtle;
+        drop-shadow-color: root.song.has-lyrics ? Theme.accent.with-alpha(0.85) : transparent;
+        drop-shadow-blur: root.song.has-lyrics ? 10px : 0px;
+
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: "LRC";
+            font-size: 9px;
+            font-weight: 800;
+            letter-spacing: 0.6px;
+            color: root.song.has-lyrics ? Theme.accent : Theme.text-muted;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    Rectangle {
+        x: 12px;
+        y: max(40px, parent.width - 24px) + 20px;
+        width: max(40px, parent.width - 24px);
+        height: 18px;
+        clip: true;
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: root.song.title;
+            font-size: Theme.text-card-title;
+            font-weight: 700;
+            color: Theme.text-primary;
+            overflow: elide;
+        }
+    }
+
+    Rectangle {
+        x: 12px;
+        y: max(40px, parent.width - 24px) + 39px;
+        width: max(40px, parent.width - 24px);
+        height: 16px;
+        clip: true;
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: root.song.artist != "" ? root.song.artist : "Unknown Artist";
+            font-size: Theme.text-card-sub;
+            color: Theme.text-secondary;
+            overflow: elide;
+        }
+    }
+}
+
+export component SongsView inherits Rectangle {
+    in property <[SongRowItem]> songs;
+    in property <[SongGridRowFive]> grid-rows;
+    in-out property <bool> grid-mode: false;
+    in-out property <int> filter-mode: 0; // 0 = All, 1 = Has Lyrics, 2 = No Lyrics
+    in property <int> total-song-count: 0;
+    in property <int> grid-cols: 4;
+    callback play-song(int);
+    callback toggle-favourite(int);
+    callback add-to-playlist(int);
+    callback filter-changed(int);
+    callback grid-cols-request(int);
+
+    property <int> col-count: max(2, min(5, root.grid-cols));
+    property <length> card-gap: 16px;
+    property <length> view-inner-w: max(320px, root.width - 56px);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding-top: 28px;
+        padding-bottom: 20px;
+        padding-left: 28px;
+        padding-right: 28px;
+        spacing: 16px;
+
+        // Header + List/Grid toggle
+        HorizontalLayout {
+            alignment: space-between;
+
+            VerticalLayout {
+                spacing: 4px;
+
+                Text {
+                    text: "Songs";
+                    font-size: Theme.text-page-title;
+                    font-weight: 800;
+                    color: Theme.text-primary;
+                }
+
+                Text {
+                    text: root.filter-mode == 0
+                        ? (root.songs.length == 1 ? "1 song" : "\{root.songs.length} songs")
+                        : "\{root.songs.length} of \{root.total-song-count} songs";
+                    font-size: Theme.text-body;
+                    color: Theme.text-secondary;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: end;
+
+                // Lyrics filter: All | Has Lyrics | No Lyrics
+                VerticalLayout {
+                    alignment: center;
+
+                    Rectangle {
+                        height: 38px;
+                        width: filter-row.preferred-width;
+                        border-radius: 19px;
+                        background: @linear-gradient(180deg, Theme.glass-seg-track-top 0%, Theme.glass-seg-track-bottom 100%);
+                        border-width: 1px;
+                        border-color: Theme.glass-seg-border;
+
+                        filter-row := HorizontalLayout {
+                            padding: 3px;
+                            spacing: 3px;
+
+                            Rectangle {
+                                height: 32px;
+                                width: all-lbl.preferred-width + 24px;
+                                border-radius: 16px;
+                                background: root.filter-mode == 0
+                                    ? @linear-gradient(180deg, Theme.glass-seg-on-top 0%, Theme.glass-seg-on-bottom 100%)
+                                    : transparent;
+                                border-width: root.filter-mode == 0 ? 1px : 0px;
+                                border-color: Theme.glass-seg-on-border;
+
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.filter-mode = 0;
+                                        root.filter-changed(0);
+                                    }
+                                }
+
+                                all-lbl := Text {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text: "All";
+                                    font-size: 12px;
+                                    font-weight: root.filter-mode == 0 ? 700 : 500;
+                                    color: root.filter-mode == 0 ? Theme.accent : Theme.text-secondary;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Rectangle {
+                                height: 32px;
+                                width: has-lrc-lbl.preferred-width + 24px;
+                                border-radius: 16px;
+                                background: root.filter-mode == 1
+                                    ? @linear-gradient(180deg, Theme.glass-seg-on-top 0%, Theme.glass-seg-on-bottom 100%)
+                                    : transparent;
+                                border-width: root.filter-mode == 1 ? 1px : 0px;
+                                border-color: Theme.glass-seg-on-border;
+
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.filter-mode = 1;
+                                        root.filter-changed(1);
+                                    }
+                                }
+
+                                has-lrc-lbl := Text {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text: "Has Lyrics";
+                                    font-size: 12px;
+                                    font-weight: root.filter-mode == 1 ? 700 : 500;
+                                    color: root.filter-mode == 1 ? Theme.accent : Theme.text-secondary;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Rectangle {
+                                height: 32px;
+                                width: no-lrc-lbl.preferred-width + 24px;
+                                border-radius: 16px;
+                                background: root.filter-mode == 2
+                                    ? @linear-gradient(180deg, Theme.glass-seg-on-top 0%, Theme.glass-seg-on-bottom 100%)
+                                    : transparent;
+                                border-width: root.filter-mode == 2 ? 1px : 0px;
+                                border-color: Theme.glass-seg-on-border;
+
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.filter-mode = 2;
+                                        root.filter-changed(2);
+                                    }
+                                }
+
+                                no-lrc-lbl := Text {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text: "No Lyrics";
+                                    font-size: 12px;
+                                    font-weight: root.filter-mode == 2 ? 700 : 500;
+                                    color: root.filter-mode == 2 ? Theme.accent : Theme.text-secondary;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Rectangle {
+                        height: 38px;
+                        width: toggle-row.preferred-width;
+                    border-radius: 19px;
+                    background: @linear-gradient(180deg, Theme.glass-seg-track-top 0%, Theme.glass-seg-track-bottom 100%);
+                    border-width: 1px;
+                    border-color: Theme.glass-seg-border;
+
+                    toggle-row := HorizontalLayout {
+                        padding: 3px;
+                        spacing: 3px;
+
+                        Rectangle {
+                            height: 32px;
+                            width: list-lbl.preferred-width + 28px;
+                            border-radius: 16px;
+                            background: !root.grid-mode
+                                ? @linear-gradient(180deg, Theme.glass-seg-on-top 0%, Theme.glass-seg-on-bottom 100%)
+                                : transparent;
+                            border-width: !root.grid-mode ? 1px : 0px;
+                            border-color: Theme.glass-seg-on-border;
+                            drop-shadow-color: !root.grid-mode ? Theme.glass-seg-on-shadow : transparent;
+                            drop-shadow-blur: !root.grid-mode ? 8px : 0px;
+                            drop-shadow-offset-y: !root.grid-mode ? 2px : 0px;
+
+                            if !root.grid-mode : Rectangle {
+                                x: 10px;
+                                y: 1px;
+                                width: max(0px, parent.width - 20px);
+                                height: 1px;
+                                background: @linear-gradient(90deg, transparent 0%, Theme.glass-sheen-strong 50%, transparent 100%);
+                            }
+
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.grid-mode = false; }
+                            }
+
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 6px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    IconList {
+                                        width: 15px;
+                                        height: 15px;
+                                        glass: root.grid-mode;
+                                        active: !root.grid-mode;
+                                        icon-color: !root.grid-mode ? Theme.accent : Theme.text-secondary;
+                                    }
+                                }
+                                list-lbl := Text {
+                                    text: "List";
+                                    font-size: 12.5px;
+                                    font-weight: !root.grid-mode ? 700 : 500;
+                                    color: !root.grid-mode ? Theme.text-primary : Theme.text-secondary;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 32px;
+                            width: grid-lbl.preferred-width + 28px;
+                            border-radius: 16px;
+                            background: root.grid-mode
+                                ? @linear-gradient(180deg, Theme.glass-seg-on-top 0%, Theme.glass-seg-on-bottom 100%)
+                                : transparent;
+                            border-width: root.grid-mode ? 1px : 0px;
+                            border-color: Theme.glass-seg-on-border;
+                            drop-shadow-color: root.grid-mode ? Theme.glass-seg-on-shadow : transparent;
+                            drop-shadow-blur: root.grid-mode ? 8px : 0px;
+                            drop-shadow-offset-y: root.grid-mode ? 2px : 0px;
+
+                            if root.grid-mode : Rectangle {
+                                x: 10px;
+                                y: 1px;
+                                width: max(0px, parent.width - 20px);
+                                height: 1px;
+                                background: @linear-gradient(90deg, transparent 0%, Theme.glass-sheen-strong 50%, transparent 100%);
+                            }
+
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.grid-mode = true; }
+                            }
+
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 6px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    IconGrid {
+                                        width: 15px;
+                                        height: 15px;
+                                        glass: !root.grid-mode;
+                                        active: root.grid-mode;
+                                        icon-color: root.grid-mode ? Theme.accent : Theme.text-secondary;
+                                    }
+                                }
+                                grid-lbl := Text {
+                                    text: "Grid";
+                                    font-size: 12.5px;
+                                    font-weight: root.grid-mode ? 700 : 500;
+                                    color: root.grid-mode ? Theme.text-primary : Theme.text-secondary;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        }
+
+        if root.songs.length == 0 : Rectangle {
+            height: 110px;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: root.total-song-count == 0
+                    ? "No songs found yet. Choose a Music Folder in Settings."
+                    : (root.filter-mode == 1
+                        ? "No songs with synced lyrics yet."
+                        : "Every song already has synced lyrics!");
+                font-size: Theme.text-body;
+                color: Theme.text-muted;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        // List view (default)
+        if root.songs.length > 0 && !root.grid-mode : Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            clip: true;
+
+            VerticalLayout {
+                SongListHeader {
+                    row-width: songs-list.visible-width;
+                }
+
+                songs-list := ListView {
+                    vertical-stretch: 1;
+
+                    for item[idx] in root.songs : SongRow {
+                        width: parent.width;
+                        item: item;
+                        show-divider: idx + 1 < root.songs.length;
+                        clicked => { root.play-song(item.index); }
+                        toggle-favourite => { root.toggle-favourite(item.index); }
+                        add-to-playlist => { root.add-to-playlist(item.index); }
+                    }
+                }
+            }
+        }
+
+        // Uniform Grid view
+        if root.songs.length > 0 && root.grid-mode : ListView {
+            vertical-stretch: 1;
+
+            for row in root.grid-rows : song-grid-row := Rectangle {
+                property <length> card-w: max(120px, (self.width - root.card-gap * (root.col-count - 1) - 12px) / root.col-count);
+                property <length> card-h: self.card-w + 72px;
+
+                width: parent.width;
+                height: self.card-h + 16px;
+                background: transparent;
+
+                if row.has-0 : UniformSongCard {
+                    x: 0px;
+                    y: 0px;
+                    width: song-grid-row.card-w;
+                    height: song-grid-row.card-h;
+                    song: row.item-0;
+                    clicked => { root.play-song(row.item-0.index); }
+                }
+                if row.has-1 : UniformSongCard {
+                    x: (song-grid-row.card-w + root.card-gap) * 1;
+                    y: 0px;
+                    width: song-grid-row.card-w;
+                    height: song-grid-row.card-h;
+                    song: row.item-1;
+                    clicked => { root.play-song(row.item-1.index); }
+                }
+                if row.has-2 && root.col-count >= 3 : UniformSongCard {
+                    x: (song-grid-row.card-w + root.card-gap) * 2;
+                    y: 0px;
+                    width: song-grid-row.card-w;
+                    height: song-grid-row.card-h;
+                    song: row.item-2;
+                    clicked => { root.play-song(row.item-2.index); }
+                }
+                if row.has-3 && root.col-count >= 4 : UniformSongCard {
+                    x: (song-grid-row.card-w + root.card-gap) * 3;
+                    y: 0px;
+                    width: song-grid-row.card-w;
+                    height: song-grid-row.card-h;
+                    song: row.item-3;
+                    clicked => { root.play-song(row.item-3.index); }
+                }
+                if row.has-4 && root.col-count >= 5 : UniformSongCard {
+                    x: (song-grid-row.card-w + root.card-gap) * 4;
+                    y: 0px;
+                    width: song-grid-row.card-w;
+                    height: song-grid-row.card-h;
+                    song: row.item-4;
+                    clicked => { root.play-song(row.item-4.index); }
+                }
+            }
+        }
+
+        if root.songs.length == 0 : Rectangle { vertical-stretch: 1; }
+    }
+}
+
+export component AlbumsView inherits Rectangle {
+    in property <int> album-count: 0;
+    in property <int> grid-cols: 4;
+    in property <[AlbumRowFive]> rows;
+    callback open-album(int);
+
+    property <int> col-count: max(2, min(5, root.grid-cols));
+    property <length> card-gap: 16px;
+
+    background: transparent;
+
+    VerticalLayout {
+        padding-top: 28px;
+        padding-bottom: 20px;
+        padding-left: 28px;
+        padding-right: 28px;
+        spacing: 16px;
+
+        VerticalLayout {
+            spacing: 4px;
+
+            Text {
+                text: "Albums";
+                font-size: Theme.text-page-title;
+                font-weight: 800;
+                color: Theme.text-primary;
+            }
+
+            Text {
+                text: root.album-count == 1 ? "1 album" : "\{root.album-count} albums";
+                font-size: Theme.text-body;
+                color: Theme.text-secondary;
+            }
+        }
+
+        if root.album-count == 0 : Rectangle {
+            height: 110px;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: "No albums scanned yet. Choose a Music Folder in Settings.";
+                font-size: Theme.text-body;
+                color: Theme.text-muted;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.album-count > 0 : ListView {
+            vertical-stretch: 1;
+
+            for row in root.rows : album-grid-row := Rectangle {
+                property <length> card-w: max(120px, (self.width - root.card-gap * (root.col-count - 1) - 12px) / root.col-count);
+                property <length> card-h: self.card-w + 80px;
+
+                width: parent.width;
+                height: self.card-h + 16px;
+                background: transparent;
+
+                if row.has-0 : UniformAlbumCard {
+                    x: 0px;
+                    y: 0px;
+                    width: album-grid-row.card-w;
+                    height: album-grid-row.card-h;
+                    album: row.item-0;
+                    clicked => { root.open-album(row.item-0.index); }
+                }
+                if row.has-1 : UniformAlbumCard {
+                    x: (album-grid-row.card-w + root.card-gap) * 1;
+                    y: 0px;
+                    width: album-grid-row.card-w;
+                    height: album-grid-row.card-h;
+                    album: row.item-1;
+                    clicked => { root.open-album(row.item-1.index); }
+                }
+                if row.has-2 && root.col-count >= 3 : UniformAlbumCard {
+                    x: (album-grid-row.card-w + root.card-gap) * 2;
+                    y: 0px;
+                    width: album-grid-row.card-w;
+                    height: album-grid-row.card-h;
+                    album: row.item-2;
+                    clicked => { root.open-album(row.item-2.index); }
+                }
+                if row.has-3 && root.col-count >= 4 : UniformAlbumCard {
+                    x: (album-grid-row.card-w + root.card-gap) * 3;
+                    y: 0px;
+                    width: album-grid-row.card-w;
+                    height: album-grid-row.card-h;
+                    album: row.item-3;
+                    clicked => { root.open-album(row.item-3.index); }
+                }
+                if row.has-4 && root.col-count >= 5 : UniformAlbumCard {
+                    x: (album-grid-row.card-w + root.card-gap) * 4;
+                    y: 0px;
+                    width: album-grid-row.card-w;
+                    height: album-grid-row.card-h;
+                    album: row.item-4;
+                    clicked => { root.open-album(row.item-4.index); }
+                }
+            }
+        }
+
+        if root.album-count == 0 : Rectangle { vertical-stretch: 1; }
+    }
+}
+
+export component AlbumDetailView inherits Rectangle {
+    in property <string> album-title;
+    in property <string> album-artist;
+    in property <image> album-cover;
+    in property <bool> album-has-real-cover: false;
+    in property <[SongRowItem]> songs;
+    callback back();
+    callback play-song(int);
+    callback toggle-favourite(int);
+    callback add-to-playlist(int);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding-top: 24px;
+        padding-bottom: 20px;
+        padding-left: 28px;
+        padding-right: 28px;
+        spacing: 16px;
+
+        HorizontalLayout {
+            alignment: start;
+            BackPillButton {
+                label: "Back to Albums";
+                clicked => { root.back(); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 20px;
+            alignment: start;
+
+            CoverTile {
+                width: 112px;
+                height: 112px;
+                cover: root.album-cover;
+                has-real-cover: root.album-has-real-cover;
+                fallback-sub: root.album-title != "" ? root.album-title : root.album-artist;
+            }
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+
+                Text {
+                    text: root.album-title;
+                    font-size: Theme.text-page-title;
+                    font-weight: 800;
+                    color: Theme.text-primary;
+                    overflow: elide;
+                }
+
+                Text {
+                    text: root.album-artist;
+                    font-size: Theme.text-section;
+                    font-weight: 600;
+                    color: Theme.text-secondary;
+                    overflow: elide;
+                }
+
+                Text {
+                    text: root.songs.length == 1 ? "1 song" : "\{root.songs.length} songs";
+                    font-size: Theme.text-body;
+                    color: Theme.text-muted;
+                }
+            }
+        }
+
+        if root.songs.length > 0 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            clip: true;
+
+            VerticalLayout {
+                SongListHeader {
+                    row-width: album-songs-list.visible-width;
+                }
+
+                album-songs-list := ListView {
+                    vertical-stretch: 1;
+
+                    for item[idx] in root.songs : SongRow {
+                        width: parent.width;
+                        item: item;
+                        show-divider: idx + 1 < root.songs.length;
+                        clicked => { root.play-song(item.index); }
+                        toggle-favourite => { root.toggle-favourite(item.index); }
+                        add-to-playlist => { root.add-to-playlist(item.index); }
+                    }
+                }
+            }
+        }
+
+        if root.songs.length == 0 : Rectangle { vertical-stretch: 1; }
+    }
+}
+
+export component ArtistsView inherits Rectangle {
+    in property <[ArtistRowItem]> artists;
+    callback open-artist(int);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding-top: 28px;
+        padding-bottom: 20px;
+        padding-left: 28px;
+        padding-right: 28px;
+        spacing: 16px;
+
+        VerticalLayout {
+            spacing: 4px;
+
+            Text {
+                text: "Artists";
+                font-size: Theme.text-page-title;
+                font-weight: 800;
+                color: Theme.text-primary;
+            }
+
+            Text {
+                text: root.artists.length == 1 ? "1 artist" : "\{root.artists.length} artists";
+                font-size: Theme.text-body;
+                color: Theme.text-secondary;
+            }
+        }
+
+        if root.artists.length == 0 : Rectangle {
+            height: 110px;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: "No artists scanned yet. Choose a Music Folder in Settings.";
+                font-size: Theme.text-body;
+                color: Theme.text-muted;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.artists.length > 0 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            clip: true;
+
+            ListView {
+                vertical-stretch: 1;
+
+                for artist[idx] in root.artists : Rectangle {
+                    width: parent.width;
+                    height: 52px;
+                    background: artist-touch.has-hover ? Theme.bg-surface-hover : transparent;
+
+                    artist-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.open-artist(artist.index); }
+                    }
+
+                    Rectangle {
+                        x: 18px;
+                        y: 0px;
+                        width: max(80px, parent.width - 132px);
+                        height: parent.height;
+                        clip: true;
+
+                        Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: artist.name;
+                            font-size: Theme.text-body;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+
+                    Rectangle {
+                        x: max(18px, parent.width - 102px);
+                        y: 0px;
+                        width: 84px;
+                        height: parent.height;
+                        clip: true;
+
+                        Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: artist.song-count == 1 ? "1 song" : "\{artist.song-count} songs";
+                            font-size: Theme.text-card-sub;
+                            color: Theme.text-muted;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+
+                    if idx + 1 < root.artists.length : Rectangle {
+                        x: 18px;
+                        y: parent.height - 1px;
+                        width: max(0px, parent.width - 36px);
+                        height: 1px;
+                        background: Theme.border-subtle;
+                    }
+                }
+            }
+        }
+
+        if root.artists.length == 0 : Rectangle { vertical-stretch: 1; }
+    }
+}
+
+export component ArtistDetailView inherits Rectangle {
+    in property <string> artist-name;
+    in property <[SongRowItem]> songs;
+    callback back();
+    callback play-song(int);
+    callback toggle-favourite(int);
+    callback add-to-playlist(int);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding-top: 24px;
+        padding-bottom: 20px;
+        padding-left: 28px;
+        padding-right: 28px;
+        spacing: 16px;
+
+        HorizontalLayout {
+            alignment: start;
+            BackPillButton {
+                label: "Back to Artists";
+                clicked => { root.back(); }
+            }
+        }
+
+        VerticalLayout {
+            spacing: 4px;
+
+            Text {
+                text: root.artist-name;
+                font-size: Theme.text-page-title;
+                font-weight: 800;
+                color: Theme.text-primary;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.songs.length == 1 ? "1 song" : "\{root.songs.length} songs";
+                font-size: Theme.text-body;
+                color: Theme.text-secondary;
+            }
+        }
+
+        if root.songs.length > 0 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            clip: true;
+
+            VerticalLayout {
+                SongListHeader {
+                    row-width: artist-songs-list.visible-width;
+                }
+
+                artist-songs-list := ListView {
+                    vertical-stretch: 1;
+
+                    for item[idx] in root.songs : SongRow {
+                        width: parent.width;
+                        item: item;
+                        show-divider: idx + 1 < root.songs.length;
+                        clicked => { root.play-song(item.index); }
+                        toggle-favourite => { root.toggle-favourite(item.index); }
+                        add-to-playlist => { root.add-to-playlist(item.index); }
+                    }
+                }
+            }
+        }
+
+        if root.songs.length == 0 : Rectangle { vertical-stretch: 1; }
+    }
+}
+
+export component SearchView inherits Rectangle {
+    in property <string> query;
+    in property <[SongRowItem]> results;
+    callback play-song(int);
+    callback toggle-favourite(int);
+    callback add-to-playlist(int);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding-top: 28px;
+        padding-bottom: 20px;
+        padding-left: 28px;
+        padding-right: 28px;
+        spacing: 16px;
+
+        VerticalLayout {
+            spacing: 4px;
+
+            Text {
+                text: "Search";
+                font-size: Theme.text-page-title;
+                font-weight: 800;
+                color: Theme.text-primary;
+            }
+
+            Text {
+                text: root.results.length == 1
+                    ? "1 result for '\{root.query}'"
+                    : "\{root.results.length} results for '\{root.query}'";
+                font-size: Theme.text-body;
+                color: Theme.text-secondary;
+            }
+        }
+
+        if root.results.length == 0 : Rectangle {
+            height: 110px;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: "No results for '\{root.query}'";
+                font-size: Theme.text-body;
+                color: Theme.text-muted;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.results.length > 0 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            clip: true;
+
+            VerticalLayout {
+                SongListHeader {
+                    row-width: search-list.visible-width;
+                }
+
+                search-list := ListView {
+                    vertical-stretch: 1;
+
+                    for item[idx] in root.results : SongRow {
+                        width: parent.width;
+                        item: item;
+                        show-divider: idx + 1 < root.results.length;
+                        clicked => { root.play-song(item.index); }
+                        toggle-favourite => { root.toggle-favourite(item.index); }
+                        add-to-playlist => { root.add-to-playlist(item.index); }
+                    }
+                }
+            }
+        }
+
+        if root.results.length == 0 : Rectangle { vertical-stretch: 1; }
+    }
+}
+
+export component RecentView inherits Rectangle {
+    in property <[SongRowItem]> songs;
+    callback play-song(int);
+    callback toggle-favourite(int);
+    callback add-to-playlist(int);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding-top: 28px;
+        padding-bottom: 20px;
+        padding-left: 28px;
+        padding-right: 28px;
+        spacing: 16px;
+
+        VerticalLayout {
+            spacing: 4px;
+
+            Text {
+                text: "Recently Played";
+                font-size: Theme.text-page-title;
+                font-weight: 800;
+                color: Theme.text-primary;
+            }
+
+            Text {
+                text: root.songs.length == 1 ? "1 song · last 50 played" : "\{root.songs.length} songs · last 50 played";
+                font-size: Theme.text-body;
+                color: Theme.text-secondary;
+            }
+        }
+
+        if root.songs.length == 0 : Rectangle {
+            height: 110px;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: "Play any song to see it here.";
+                font-size: Theme.text-body;
+                color: Theme.text-muted;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.songs.length > 0 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            clip: true;
+
+            VerticalLayout {
+                SongListHeader {
+                    row-width: recent-list.visible-width;
+                }
+
+                recent-list := ListView {
+                    vertical-stretch: 1;
+
+                    for item[idx] in root.songs : SongRow {
+                        width: parent.width;
+                        item: item;
+                        show-divider: idx + 1 < root.songs.length;
+                        clicked => { root.play-song(item.index); }
+                        toggle-favourite => { root.toggle-favourite(item.index); }
+                        add-to-playlist => { root.add-to-playlist(item.index); }
+                    }
+                }
+            }
+        }
+
+        if root.songs.length == 0 : Rectangle { vertical-stretch: 1; }
+    }
+}
+
+export component FavouritesView inherits Rectangle {
+    in property <[SongRowItem]> songs;
+    callback play-song(int);
+    callback toggle-favourite(int);
+    callback add-to-playlist(int);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding-top: 28px;
+        padding-bottom: 20px;
+        padding-left: 28px;
+        padding-right: 28px;
+        spacing: 16px;
+
+        VerticalLayout {
+            spacing: 4px;
+
+            Text {
+                text: "Favourites";
+                font-size: Theme.text-page-title;
+                font-weight: 800;
+                color: Theme.text-primary;
+            }
+
+            Text {
+                text: root.songs.length == 1 ? "1 favourited song" : "\{root.songs.length} favourited songs";
+                font-size: Theme.text-body;
+                color: Theme.text-secondary;
+            }
+        }
+
+        if root.songs.length == 0 : Rectangle {
+            height: 110px;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: "Heart any song to keep it handy here.";
+                font-size: Theme.text-body;
+                color: Theme.text-muted;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.songs.length > 0 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            clip: true;
+
+            VerticalLayout {
+                SongListHeader {
+                    row-width: fav-list.visible-width;
+                }
+
+                fav-list := ListView {
+                    vertical-stretch: 1;
+
+                    for item[idx] in root.songs : SongRow {
+                        width: parent.width;
+                        item: item;
+                        show-divider: idx + 1 < root.songs.length;
+                        clicked => { root.play-song(item.index); }
+                        toggle-favourite => { root.toggle-favourite(item.index); }
+                        add-to-playlist => { root.add-to-playlist(item.index); }
+                    }
+                }
+            }
+        }
+
+        if root.songs.length == 0 : Rectangle { vertical-stretch: 1; }
+    }
+}
+
+export component PlaylistsView inherits Rectangle {
+    in property <[PlaylistSummaryItem]> playlists;
+    in property <string> selected-playlist-id: "";
+    in property <string> selected-playlist-name: "";
+    in property <[SongRowItem]> selected-songs;
+    in property <bool> lyrics-folder-unset: false;
+    in property <bool> lyrics-folder-missing: false;
+
+    property <string> new-name: "";
+    property <string> rename-text: "";
+    property <bool> rename-open: false;
+    property <bool> confirm-delete: false;
+
+    callback select-playlist(string);
+    callback create-playlist(string);
+    callback rename-playlist(string, string);
+    callback delete-playlist(string);
+    callback play-song(int);
+    callback toggle-favourite(int);
+    callback remove-song(string, int);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding-top: 28px;
+        padding-bottom: 20px;
+        padding-left: 28px;
+        padding-right: 28px;
+        spacing: 14px;
+
+        VerticalLayout {
+            spacing: 4px;
+
+            Text {
+                text: "Playlists";
+                font-size: Theme.text-page-title;
+                font-weight: 800;
+                color: Theme.text-primary;
+            }
+
+            Text {
+                text: root.playlists.length == 1 ? "1 playlist" : "\{root.playlists.length} playlists";
+                font-size: Theme.text-body;
+                color: Theme.text-secondary;
+            }
+        }
+
+        if root.lyrics-folder-unset : Rectangle {
+            border-radius: Theme.radius-sm;
+            background: Theme.warn-bg;
+            border-width: 1px;
+            border-color: Theme.warn-border;
+
+            HorizontalLayout {
+                padding-top: 8px;
+                padding-bottom: 8px;
+                padding-left: 14px;
+                padding-right: 14px;
+                Text {
+                    text: "Set a lyrics folder to save playlists as a file";
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: Theme.warn-text;
+                }
+            }
+        }
+
+        if root.lyrics-folder-missing : Rectangle {
+            border-radius: Theme.radius-sm;
+            background: Theme.warn-bg;
+            border-width: 1px;
+            border-color: Theme.warn-border;
+
+            HorizontalLayout {
+                padding-top: 8px;
+                padding-bottom: 8px;
+                padding-left: 14px;
+                padding-right: 14px;
+                Text {
+                    text: "Lyrics folder not found — playlists are read-only until the folder is available.";
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: Theme.warn-text;
+                }
+            }
+        }
+
+        // Create playlist row
+        if !root.lyrics-folder-missing : HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+
+            LineEdit {
+                width: 260px;
+                height: 36px;
+                placeholder-text: "New playlist name";
+                text <=> root.new-name;
+                accepted(t) => {
+                    if t != "" {
+                        root.create-playlist(t);
+                        root.new-name = "";
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 36px;
+                width: cr-lbl.preferred-width + 28px;
+                border-radius: Theme.radius-pill;
+                background: cr-touch.has-hover ? Theme.accent-hover : Theme.accent;
+
+                cr-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        if root.new-name != "" {
+                            root.create-playlist(root.new-name);
+                            root.new-name = "";
+                        }
+                    }
+                }
+
+                cr-lbl := Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: "Create Playlist";
+                    font-size: 12px;
+                    font-weight: 700;
+                    color: Theme.accent-on;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Main split: left playlist list, right selected playlist songs
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 16px;
+
+            Rectangle {
+                width: 240px;
+                border-radius: Theme.radius-card;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+                clip: true;
+
+                if root.playlists.length == 0 : Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: "No playlists yet.";
+                    font-size: 12px;
+                    color: Theme.text-muted;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                if root.playlists.length > 0 : ListView {
+                    width: parent.width;
+                    height: parent.height;
+
+                    for pl in root.playlists : Rectangle {
+                        width: parent.width;
+                        height: 50px;
+                        background: pl.id == root.selected-playlist-id
+                            ? Theme.accent-soft
+                            : (pl-touch.has-hover ? Theme.bg-surface-hover : transparent);
+
+                        pl-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.rename-open = false;
+                                root.confirm-delete = false;
+                                root.select-playlist(pl.id);
+                            }
+                        }
+
+                        VerticalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            alignment: center;
+                            spacing: 2px;
+
+                            Text {
+                                text: pl.name;
+                                font-size: 13px;
+                                font-weight: pl.id == root.selected-playlist-id ? 700 : 600;
+                                color: pl.id == root.selected-playlist-id ? Theme.accent : Theme.text-primary;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: pl.song-count == 1 ? "1 song" : "\{pl.song-count} songs";
+                                font-size: 11px;
+                                color: Theme.text-muted;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-card;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+                clip: true;
+
+                if root.selected-playlist-id == "" : Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: "Select or create a playlist to manage its songs.";
+                    font-size: Theme.text-body;
+                    color: Theme.text-muted;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                if root.selected-playlist-id != "" : VerticalLayout {
+                    // Playlist actions header
+                    HorizontalLayout {
+                        padding: 14px;
+                        spacing: 10px;
+                        alignment: space-between;
+
+                        if !root.rename-open : Text {
+                            horizontal-stretch: 1;
+                            text: root.selected-playlist-name;
+                            font-size: 16px;
+                            font-weight: 700;
+                            color: Theme.text-primary;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        if root.rename-open : HorizontalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 8px;
+
+                            LineEdit {
+                                horizontal-stretch: 1;
+                                height: 32px;
+                                text <=> root.rename-text;
+                                placeholder-text: "Playlist name";
+                                accepted(t) => {
+                                    if t != "" {
+                                        root.rename-playlist(root.selected-playlist-id, t);
+                                        root.rename-open = false;
+                                    }
+                                }
+                            }
+
+                            BackPillButton {
+                                label: "Save";
+                                clicked => {
+                                    if root.rename-text != "" {
+                                        root.rename-playlist(root.selected-playlist-id, root.rename-text);
+                                    }
+                                    root.rename-open = false;
+                                }
+                            }
+
+                            BackPillButton {
+                                label: "Cancel";
+                                clicked => { root.rename-open = false; }
+                            }
+                        }
+
+                        if !root.lyrics-folder-missing && !root.rename-open && !root.confirm-delete : HorizontalLayout {
+                            spacing: 8px;
+
+                            BackPillButton {
+                                label: "Rename";
+                                clicked => {
+                                    root.rename-text = root.selected-playlist-name;
+                                    root.rename-open = true;
+                                }
+                            }
+
+                            Rectangle {
+                                height: 32px;
+                                width: del-txt.preferred-width + 26px;
+                                border-radius: Theme.radius-pill;
+                                background: del-touch.has-hover ? Theme.error-bg : Theme.bg-card-inset;
+                                border-width: 1px;
+                                border-color: Theme.error-border;
+
+                                del-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.confirm-delete = true; }
+                                }
+
+                                del-txt := Text {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text: "Delete";
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    color: Theme.error-text;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        if !root.lyrics-folder-missing && root.confirm-delete : HorizontalLayout {
+                            spacing: 8px;
+
+                            Text {
+                                text: "Delete this playlist?";
+                                font-size: 12px;
+                                font-weight: 600;
+                                color: Theme.error-text;
+                                vertical-alignment: center;
+                            }
+
+                            BackPillButton {
+                                label: "Cancel";
+                                clicked => { root.confirm-delete = false; }
+                            }
+
+                            Rectangle {
+                                height: 32px;
+                                width: cf-txt.preferred-width + 26px;
+                                border-radius: Theme.radius-pill;
+                                background: cf-touch.has-hover ? Theme.danger-hover : Theme.danger-bg;
+
+                                cf-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.confirm-delete = false;
+                                        root.delete-playlist(root.selected-playlist-id);
+                                    }
+                                }
+
+                                cf-txt := Text {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text: "Confirm Delete";
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    color: Theme.danger-text;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.border-subtle; }
+
+                    if root.selected-songs.length == 0 : Text {
+                        vertical-stretch: 1;
+                        text: "No songs yet. Click + on any song row to add it here.";
+                        font-size: Theme.text-body;
+                        color: Theme.text-muted;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    if root.selected-songs.length > 0 : SongListHeader {
+                        row-width: pl-songs-list.visible-width;
+                    }
+
+                    pl-songs-list := ListView {
+                        vertical-stretch: 1;
+                        visible: root.selected-songs.length > 0;
+
+                        for item[idx] in root.selected-songs : SongRow {
+                            width: parent.width;
+                            item: item;
+                            show-remove: !root.lyrics-folder-missing;
+                            show-divider: idx + 1 < root.selected-songs.length;
+                            clicked => { root.play-song(item.index); }
+                            toggle-favourite => { root.toggle-favourite(item.index); }
+                            remove-clicked => { root.remove-song(root.selected-playlist-id, item.index); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component AddToPlaylistModal inherits Rectangle {
+    in property <string> song-title;
+    in property <[PlaylistSummaryItem]> playlists;
+    callback pick-playlist(string);
+    callback cancel();
+
+    background: Theme.modal-backdrop;
+
+    TouchArea {}
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(440px, parent.width - 48px);
+        height: min(400px, parent.height - 64px);
+        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
+        border-width: 1px;
+        border-color: Theme.border-control;
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                alignment: space-between;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text {
+                        text: "Add to Playlist";
+                        font-size: 17px;
+                        font-weight: 800;
+                        color: Theme.text-primary;
+                    }
+                    Text {
+                        text: root.song-title;
+                        font-size: 12px;
+                        color: Theme.text-secondary;
+                        overflow: elide;
+                    }
+                }
+
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    border-radius: 14px;
+                    background: cl-touch.has-hover ? Theme.bg-surface-hover : transparent;
+                    cl-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.cancel(); }
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        VerticalLayout {
+                            alignment: center;
+                            IconClose {
+                                width: 14px;
+                                height: 14px;
+                                icon-color: Theme.text-secondary;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.playlists.length == 0 : Text {
+                vertical-stretch: 1;
+                text: "No playlists yet. Create one in the Playlists screen first.";
+                font-size: 12.5px;
+                color: Theme.text-muted;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+
+            if root.playlists.length > 0 : Rectangle {
+                vertical-stretch: 1;
+                border-radius: Theme.radius-md;
+                background: Theme.bg-card-inset;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+                clip: true;
+
+                ListView {
+                    vertical-stretch: 1;
+                    for pl in root.playlists : Rectangle {
+                        width: parent.width;
+                        height: 46px;
+                        background: pick-touch.has-hover ? Theme.bg-surface-hover : transparent;
+
+                        pick-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.pick-playlist(pl.id); }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            alignment: space-between;
+                            Text {
+                                text: pl.name;
+                                font-size: 13px;
+                                font-weight: 600;
+                                color: Theme.text-primary;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: pl.song-count == 1 ? "1 song" : "\{pl.song-count} songs";
+                                font-size: 11px;
+                                color: Theme.text-muted;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

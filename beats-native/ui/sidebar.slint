@@ -1,0 +1,310 @@
+import { Theme } from "tokens.slint";
+import {
+    IconSearch, IconHome, IconMusic, IconDisc, IconUsers,
+    IconClock, IconHeart, IconPlaylist, IconSun, IconMoon, IconSettings,
+} from "icons.slint";
+
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> show-badge: false;
+    in property <string> badge-text: "";
+    callback clicked();
+
+    height: 38px;
+    border-radius: 19px;
+    background: active
+        ? @linear-gradient(180deg, Theme.glass-nav-active-top 0%, Theme.glass-nav-active-bottom 100%)
+        : (touch.has-hover ? Theme.glass-nav-hover : transparent);
+    border-width: active ? 1px : 0px;
+    border-color: Theme.glass-nav-active-border;
+    drop-shadow-color: active ? Theme.glass-nav-shadow : transparent;
+    drop-shadow-blur: active ? 8px : 0px;
+    drop-shadow-offset-y: active ? 2px : 0px;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    if root.active : Rectangle {
+        x: 12px;
+        y: 1px;
+        width: max(0px, parent.width - 24px);
+        height: 1px;
+        background: @linear-gradient(90deg, transparent 0%, Theme.glass-sheen-strong 50%, transparent 100%);
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        alignment: start;
+
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 38px;
+            clip: true;
+
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: root.label;
+                font-size: Theme.text-nav;
+                font-weight: root.active ? 600 : 500;
+                color: root.active ? Theme.accent : Theme.text-primary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        if root.show-badge : Text {
+            text: root.badge-text;
+            font-size: Theme.text-caption;
+            font-weight: 500;
+            color: root.active ? Theme.accent : Theme.text-muted;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in property <string> active-nav: "home";
+    in property <int> song-count: 0;
+    in-out property <string> search-query: "";
+
+    callback navigate(string);
+    callback search-changed(string);
+    callback toggle-theme();
+
+    width: Theme.sidebar-width;
+    background: Theme.bg-sidebar;
+
+    VerticalLayout {
+        padding-top: 16px;
+        padding-bottom: 12px;
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 4px;
+
+        // Top brand row: Beats logo + wordmark
+        HorizontalLayout {
+            padding-left: 4px;
+            padding-bottom: 16px;
+            spacing: 10px;
+            alignment: start;
+
+            Rectangle {
+                width: 38px;
+                height: 38px;
+                border-radius: 10px;
+                clip: true;
+
+                Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: @image-url("../assets/icons/beats.png");
+                    image-fit: ImageFit.cover;
+                }
+            }
+
+            Text {
+                text: "Beats";
+                font-size: Theme.text-brand;
+                font-weight: 700;
+                color: Theme.text-primary;
+                vertical-alignment: center;
+            }
+        }
+
+        // Rounded glass pill search field
+        Rectangle {
+            height: 36px;
+            border-radius: 18px;
+            background: Theme.glass-search-bg;
+            border-width: 1px;
+            border-color: Theme.glass-search-border;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 8px;
+
+                VerticalLayout {
+                    alignment: center;
+                    IconSearch {
+                        width: 16px;
+                        height: 16px;
+                        icon-color: Theme.text-muted;
+                    }
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    clip: true;
+
+                    if root.search-query == "" : Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "Search";
+                        font-size: Theme.text-body;
+                        color: Theme.text-muted;
+                        vertical-alignment: center;
+                    }
+
+                    TextInput {
+                        width: parent.width;
+                        height: parent.height;
+                        text <=> root.search-query;
+                        font-size: Theme.text-body;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                        single-line: true;
+                        edited => { root.search-changed(self.text); }
+                        accepted => { root.search-changed(self.text); }
+                    }
+                }
+            }
+        }
+
+        Rectangle { height: 10px; }
+
+        // Primary navigation with 3D liquid-glass icons (active icon tints to Theme.accent)
+        NavItem {
+            label: "Home";
+            active: root.active-nav == "home";
+            clicked => { root.navigate("home"); }
+            IconHome {
+                width: 18px;
+                height: 18px;
+                glass: root.active-nav != "home";
+                icon-color: root.active-nav == "home" ? Theme.accent : Theme.text-secondary;
+            }
+        }
+
+        NavItem {
+            label: "Songs";
+            active: root.active-nav == "songs";
+            show-badge: true;
+            badge-text: "\{root.song-count}";
+            clicked => { root.navigate("songs"); }
+            IconMusic {
+                width: 18px;
+                height: 18px;
+                glass: root.active-nav != "songs";
+                active: root.active-nav == "songs";
+                icon-color: root.active-nav == "songs" ? Theme.accent : Theme.text-secondary;
+            }
+        }
+
+        NavItem {
+            label: "Albums";
+            active: root.active-nav == "albums";
+            clicked => { root.navigate("albums"); }
+            IconDisc {
+                width: 18px;
+                height: 18px;
+                glass: root.active-nav != "albums";
+                icon-color: root.active-nav == "albums" ? Theme.accent : Theme.text-secondary;
+            }
+        }
+
+        NavItem {
+            label: "Artists";
+            active: root.active-nav == "artists";
+            clicked => { root.navigate("artists"); }
+            IconUsers {
+                width: 18px;
+                height: 18px;
+                glass: root.active-nav != "artists";
+                icon-color: root.active-nav == "artists" ? Theme.accent : Theme.text-secondary;
+            }
+        }
+
+        NavItem {
+            label: "Recently Played";
+            active: root.active-nav == "recent";
+            clicked => { root.navigate("recent"); }
+            IconClock {
+                width: 18px;
+                height: 18px;
+                glass: root.active-nav != "recent";
+                icon-color: root.active-nav == "recent" ? Theme.accent : Theme.text-secondary;
+            }
+        }
+
+        NavItem {
+            label: "Favourites";
+            active: root.active-nav == "favourites";
+            clicked => { root.navigate("favourites"); }
+            IconHeart {
+                width: 18px;
+                height: 18px;
+                always-glass: root.active-nav != "favourites";
+                filled: root.active-nav == "favourites";
+                icon-color: root.active-nav == "favourites" ? Theme.accent : Theme.text-secondary;
+            }
+        }
+
+        NavItem {
+            label: "Playlists";
+            active: root.active-nav == "playlists";
+            clicked => { root.navigate("playlists"); }
+            IconPlaylist {
+                width: 18px;
+                height: 18px;
+                glass: root.active-nav != "playlists";
+                icon-color: root.active-nav == "playlists" ? Theme.accent : Theme.text-secondary;
+            }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border-subtle;
+        }
+
+        Rectangle { height: 6px; }
+
+        NavItem {
+            label: Theme.dark-mode ? "Light Mode" : "Dark Mode";
+            clicked => { root.toggle-theme(); }
+            if Theme.dark-mode : IconSun {
+                width: 18px;
+                height: 18px;
+                icon-color: Theme.text-secondary;
+            }
+            if !Theme.dark-mode : IconMoon {
+                width: 18px;
+                height: 18px;
+                icon-color: Theme.text-secondary;
+            }
+        }
+
+        NavItem {
+            label: "Settings";
+            active: root.active-nav == "settings";
+            clicked => { root.navigate("settings"); }
+            IconSettings {
+                width: 18px;
+                height: 18px;
+                glass: root.active-nav != "settings";
+                icon-color: root.active-nav == "settings" ? Theme.accent : Theme.text-secondary;
+            }
+        }
+    }
+
+    Rectangle {
+        x: parent.width - 1px;
+        y: 0px;
+        width: 1px;
+        height: parent.height;
+        background: Theme.border-subtle;
+    }
+}

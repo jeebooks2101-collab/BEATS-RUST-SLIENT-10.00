@@ -1,0 +1,219 @@
+import { Theme } from "tokens.slint";
+
+export enum AtmosphereEffect {
+    none,
+    smoke,
+    snowfall,
+    fireflies,
+    starfield,
+}
+
+export struct AtmosphereSettings {
+    effect: AtmosphereEffect,
+    zoom-enabled: bool,
+    intensity: float,
+}
+
+component SmokePlume inherits Rectangle {
+    in property <length> area-w;
+    in property <length> area-h;
+    in property <float> t: 0.0;
+    in property <float> seed: 0.0;
+    in property <float> speed: 0.08;
+    in property <length> base-w: 260px;
+    in property <float> x-frac: 0.5;
+    in property <float> intensity: 0.75;
+    in property <bool> use-accent: false;
+
+    property <float> progress: mod(root.t * root.speed + root.seed, 1.0);
+    property <float> drift: sin((root.t * 22.0 + root.seed * 360.0) * 1deg) * 0.06;
+    property <float> fade: sin(self.progress * 180deg);
+    property <float> alpha: max(0.0, min(0.26, self.fade * 0.14 * root.intensity));
+    property <color> plume-color: root.use-accent ? Theme.accent : Theme.np-text-primary;
+
+    width: root.base-w * (0.75 + 0.55 * self.progress);
+    height: self.width;
+    x: (root.x-frac + self.drift) * root.area-w - self.width / 2;
+    y: (1.15 - 1.35 * self.progress) * root.area-h - self.height / 2;
+    border-radius: self.width / 2;
+    background: @radial-gradient(
+        circle,
+        self.plume-color.with-alpha(self.alpha) 0%,
+        transparent 72%
+    );
+}
+
+component SnowFlake inherits Rectangle {
+    in property <length> area-w;
+    in property <length> area-h;
+    in property <float> t: 0.0;
+    in property <float> seed: 0.0;
+    in property <float> speed: 0.09;
+    in property <length> flake-size: 4px;
+    in property <float> x-frac: 0.5;
+    in property <float> sway: 0.025;
+    in property <float> intensity: 0.75;
+
+    property <float> progress: mod(root.t * root.speed + root.seed, 1.0);
+    property <float> dx: sin((root.t * 48.0 + root.seed * 540.0) * 1deg) * root.sway;
+    property <float> edge-fade: sin(self.progress * 180deg);
+
+    width: root.flake-size;
+    height: root.flake-size;
+    x: (root.x-frac + self.dx) * root.area-w;
+    y: (self.progress * 1.1 - 0.05) * root.area-h;
+    border-radius: root.flake-size / 2;
+    background: Theme.np-text-primary.with-alpha(max(0.0, min(0.92, self.edge-fade * 0.62 * root.intensity)));
+}
+
+component FireflyDot inherits Rectangle {
+    in property <length> area-w;
+    in property <length> area-h;
+    in property <float> t: 0.0;
+    in property <float> seed: 0.0;
+    in property <float> x-frac: 0.5;
+    in property <float> y-frac: 0.5;
+    in property <length> orb-size: 10px;
+    in property <float> intensity: 0.75;
+
+    property <float> px: root.x-frac + sin((root.t * 14.0 + root.seed * 360.0) * 1deg) * 0.055;
+    property <float> py: root.y-frac + cos((root.t * 11.0 + root.seed * 240.0) * 1deg) * 0.045;
+    property <float> twinkle: 0.35 + 0.65 * (0.5 + 0.5 * sin((root.t * 85.0 + root.seed * 720.0) * 1deg));
+    property <float> core-alpha: max(0.0, min(0.95, self.twinkle * 0.78 * root.intensity));
+
+    width: root.orb-size * (0.85 + 0.35 * self.twinkle);
+    height: self.width;
+    x: self.px * root.area-w - self.width / 2;
+    y: self.py * root.area-h - self.height / 2;
+    border-radius: self.width / 2;
+    background: @radial-gradient(
+        circle,
+        Theme.accent.with-alpha(self.core-alpha) 0%,
+        Theme.accent.with-alpha(self.core-alpha * 0.25) 45%,
+        transparent 75%
+    );
+}
+
+component StarDot inherits Rectangle {
+    in property <length> area-w;
+    in property <length> area-h;
+    in property <float> t: 0.0;
+    in property <float> seed: 0.0;
+    in property <float> x-frac: 0.5;
+    in property <float> y-frac: 0.5;
+    in property <length> star-size: 3px;
+    in property <float> speed: 0.03;
+    in property <float> intensity: 0.75;
+
+    property <float> y-drift: mod(root.y-frac + root.t * root.speed, 1.0);
+    property <float> twinkle: 0.28 + 0.72 * (0.5 + 0.5 * sin((root.t * 110.0 + root.seed * 900.0) * 1deg));
+    property <float> alpha: max(0.0, min(0.95, self.twinkle * 0.68 * root.intensity));
+
+    width: root.star-size;
+    height: root.star-size;
+    x: root.x-frac * root.area-w;
+    y: self.y-drift * root.area-h;
+    border-radius: root.star-size / 2;
+    background: Theme.np-text-primary.with-alpha(self.alpha);
+}
+
+export component BeatsAtmosphere inherits Rectangle {
+    in property <AtmosphereSettings> atmosphere: {
+        effect: AtmosphereEffect.none,
+        zoom-enabled: true,
+        intensity: 0.75,
+    };
+
+    property <float> safe-intensity: max(0.2, min(1.5, root.atmosphere.intensity));
+
+    background: transparent;
+    clip: true;
+
+    if root.atmosphere.effect == AtmosphereEffect.smoke : smoke-layer := Rectangle {
+        property <float> t: animation-tick() / 1s;
+        width: parent.width;
+        height: parent.height;
+        background: transparent;
+
+        SmokePlume { area-w: smoke-layer.width; area-h: smoke-layer.height; t: smoke-layer.t; seed: 0.04; speed: 0.05; base-w: 360px; x-frac: 0.16; intensity: root.safe-intensity; use-accent: false; }
+        SmokePlume { area-w: smoke-layer.width; area-h: smoke-layer.height; t: smoke-layer.t; seed: 0.31; speed: 0.045; base-w: 420px; x-frac: 0.48; intensity: root.safe-intensity; use-accent: true; }
+        SmokePlume { area-w: smoke-layer.width; area-h: smoke-layer.height; t: smoke-layer.t; seed: 0.58; speed: 0.055; base-w: 340px; x-frac: 0.78; intensity: root.safe-intensity; use-accent: false; }
+        SmokePlume { area-w: smoke-layer.width; area-h: smoke-layer.height; t: smoke-layer.t; seed: 0.79; speed: 0.04; base-w: 400px; x-frac: 0.30; intensity: root.safe-intensity; use-accent: true; }
+        SmokePlume { area-w: smoke-layer.width; area-h: smoke-layer.height; t: smoke-layer.t; seed: 0.19; speed: 0.06; base-w: 310px; x-frac: 0.66; intensity: root.safe-intensity; use-accent: false; }
+        SmokePlume { area-w: smoke-layer.width; area-h: smoke-layer.height; t: smoke-layer.t; seed: 0.90; speed: 0.05; base-w: 380px; x-frac: 0.88; intensity: root.safe-intensity; use-accent: true; }
+    }
+
+    if root.atmosphere.effect == AtmosphereEffect.snowfall : snow-layer := Rectangle {
+        property <float> t: animation-tick() / 1s;
+        width: parent.width;
+        height: parent.height;
+        background: transparent;
+
+        SnowFlake { area-w: snow-layer.width; area-h: snow-layer.height; t: snow-layer.t; seed: 0.03; speed: 0.08; flake-size: 4px; x-frac: 0.05; sway: 0.020; intensity: root.safe-intensity; }
+        SnowFlake { area-w: snow-layer.width; area-h: snow-layer.height; t: snow-layer.t; seed: 0.41; speed: 0.06; flake-size: 3px; x-frac: 0.12; sway: 0.015; intensity: root.safe-intensity; }
+        SnowFlake { area-w: snow-layer.width; area-h: snow-layer.height; t: snow-layer.t; seed: 0.74; speed: 0.10; flake-size: 5px; x-frac: 0.19; sway: 0.030; intensity: root.safe-intensity; }
+        SnowFlake { area-w: snow-layer.width; area-h: snow-layer.height; t: snow-layer.t; seed: 0.17; speed: 0.07; flake-size: 3px; x-frac: 0.27; sway: 0.018; intensity: root.safe-intensity; }
+        SnowFlake { area-w: snow-layer.width; area-h: snow-layer.height; t: snow-layer.t; seed: 0.56; speed: 0.09; flake-size: 4px; x-frac: 0.34; sway: 0.024; intensity: root.safe-intensity; }
+        SnowFlake { area-w: snow-layer.width; area-h: snow-layer.height; t: snow-layer.t; seed: 0.88; speed: 0.065; flake-size: 6px; x-frac: 0.42; sway: 0.022; intensity: root.safe-intensity; }
+        SnowFlake { area-w: snow-layer.width; area-h: snow-layer.height; t: snow-layer.t; seed: 0.29; speed: 0.11; flake-size: 3px; x-frac: 0.49; sway: 0.016; intensity: root.safe-intensity; }
+        SnowFlake { area-w: snow-layer.width; area-h: snow-layer.height; t: snow-layer.t; seed: 0.63; speed: 0.075; flake-size: 5px; x-frac: 0.56; sway: 0.026; intensity: root.safe-intensity; }
+        SnowFlake { area-w: snow-layer.width; area-h: snow-layer.height; t: snow-layer.t; seed: 0.09; speed: 0.085; flake-size: 4px; x-frac: 0.63; sway: 0.020; intensity: root.safe-intensity; }
+        SnowFlake { area-w: snow-layer.width; area-h: snow-layer.height; t: snow-layer.t; seed: 0.48; speed: 0.055; flake-size: 3px; x-frac: 0.70; sway: 0.014; intensity: root.safe-intensity; }
+        SnowFlake { area-w: snow-layer.width; area-h: snow-layer.height; t: snow-layer.t; seed: 0.81; speed: 0.095; flake-size: 5px; x-frac: 0.76; sway: 0.028; intensity: root.safe-intensity; }
+        SnowFlake { area-w: snow-layer.width; area-h: snow-layer.height; t: snow-layer.t; seed: 0.23; speed: 0.07; flake-size: 4px; x-frac: 0.83; sway: 0.019; intensity: root.safe-intensity; }
+        SnowFlake { area-w: snow-layer.width; area-h: snow-layer.height; t: snow-layer.t; seed: 0.67; speed: 0.105; flake-size: 3px; x-frac: 0.89; sway: 0.021; intensity: root.safe-intensity; }
+        SnowFlake { area-w: snow-layer.width; area-h: snow-layer.height; t: snow-layer.t; seed: 0.35; speed: 0.06; flake-size: 5px; x-frac: 0.94; sway: 0.017; intensity: root.safe-intensity; }
+        SnowFlake { area-w: snow-layer.width; area-h: snow-layer.height; t: snow-layer.t; seed: 0.92; speed: 0.08; flake-size: 4px; x-frac: 0.23; sway: 0.024; intensity: root.safe-intensity; }
+        SnowFlake { area-w: snow-layer.width; area-h: snow-layer.height; t: snow-layer.t; seed: 0.14; speed: 0.09; flake-size: 3px; x-frac: 0.60; sway: 0.018; intensity: root.safe-intensity; }
+        SnowFlake { area-w: snow-layer.width; area-h: snow-layer.height; t: snow-layer.t; seed: 0.52; speed: 0.068; flake-size: 4px; x-frac: 0.79; sway: 0.022; intensity: root.safe-intensity; }
+        SnowFlake { area-w: snow-layer.width; area-h: snow-layer.height; t: snow-layer.t; seed: 0.76; speed: 0.078; flake-size: 6px; x-frac: 0.38; sway: 0.026; intensity: root.safe-intensity; }
+    }
+
+    if root.atmosphere.effect == AtmosphereEffect.fireflies : firefly-layer := Rectangle {
+        property <float> t: animation-tick() / 1s;
+        width: parent.width;
+        height: parent.height;
+        background: transparent;
+
+        FireflyDot { area-w: firefly-layer.width; area-h: firefly-layer.height; t: firefly-layer.t; seed: 0.05; x-frac: 0.12; y-frac: 0.24; orb-size: 16px; intensity: root.safe-intensity; }
+        FireflyDot { area-w: firefly-layer.width; area-h: firefly-layer.height; t: firefly-layer.t; seed: 0.18; x-frac: 0.26; y-frac: 0.68; orb-size: 14px; intensity: root.safe-intensity; }
+        FireflyDot { area-w: firefly-layer.width; area-h: firefly-layer.height; t: firefly-layer.t; seed: 0.32; x-frac: 0.41; y-frac: 0.34; orb-size: 18px; intensity: root.safe-intensity; }
+        FireflyDot { area-w: firefly-layer.width; area-h: firefly-layer.height; t: firefly-layer.t; seed: 0.47; x-frac: 0.55; y-frac: 0.74; orb-size: 15px; intensity: root.safe-intensity; }
+        FireflyDot { area-w: firefly-layer.width; area-h: firefly-layer.height; t: firefly-layer.t; seed: 0.61; x-frac: 0.69; y-frac: 0.28; orb-size: 20px; intensity: root.safe-intensity; }
+        FireflyDot { area-w: firefly-layer.width; area-h: firefly-layer.height; t: firefly-layer.t; seed: 0.74; x-frac: 0.84; y-frac: 0.62; orb-size: 14px; intensity: root.safe-intensity; }
+        FireflyDot { area-w: firefly-layer.width; area-h: firefly-layer.height; t: firefly-layer.t; seed: 0.86; x-frac: 0.90; y-frac: 0.22; orb-size: 16px; intensity: root.safe-intensity; }
+        FireflyDot { area-w: firefly-layer.width; area-h: firefly-layer.height; t: firefly-layer.t; seed: 0.24; x-frac: 0.18; y-frac: 0.82; orb-size: 12px; intensity: root.safe-intensity; }
+        FireflyDot { area-w: firefly-layer.width; area-h: firefly-layer.height; t: firefly-layer.t; seed: 0.53; x-frac: 0.48; y-frac: 0.56; orb-size: 13px; intensity: root.safe-intensity; }
+        FireflyDot { area-w: firefly-layer.width; area-h: firefly-layer.height; t: firefly-layer.t; seed: 0.68; x-frac: 0.75; y-frac: 0.44; orb-size: 17px; intensity: root.safe-intensity; }
+        FireflyDot { area-w: firefly-layer.width; area-h: firefly-layer.height; t: firefly-layer.t; seed: 0.91; x-frac: 0.33; y-frac: 0.16; orb-size: 15px; intensity: root.safe-intensity; }
+        FireflyDot { area-w: firefly-layer.width; area-h: firefly-layer.height; t: firefly-layer.t; seed: 0.39; x-frac: 0.62; y-frac: 0.86; orb-size: 14px; intensity: root.safe-intensity; }
+    }
+
+    if root.atmosphere.effect == AtmosphereEffect.starfield : star-layer := Rectangle {
+        property <float> t: animation-tick() / 1s;
+        width: parent.width;
+        height: parent.height;
+        background: transparent;
+
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.02; x-frac: 0.06; y-frac: 0.14; star-size: 2px; speed: 0.008; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.11; x-frac: 0.13; y-frac: 0.52; star-size: 3px; speed: 0.012; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.23; x-frac: 0.21; y-frac: 0.28; star-size: 2px; speed: 0.007; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.31; x-frac: 0.29; y-frac: 0.78; star-size: 3px; speed: 0.015; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.43; x-frac: 0.36; y-frac: 0.11; star-size: 2px; speed: 0.010; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.49; x-frac: 0.43; y-frac: 0.46; star-size: 3px; speed: 0.009; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.57; x-frac: 0.51; y-frac: 0.69; star-size: 2px; speed: 0.014; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.64; x-frac: 0.58; y-frac: 0.21; star-size: 3px; speed: 0.008; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.71; x-frac: 0.64; y-frac: 0.87; star-size: 2px; speed: 0.011; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.77; x-frac: 0.71; y-frac: 0.35; star-size: 3px; speed: 0.016; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.83; x-frac: 0.78; y-frac: 0.60; star-size: 2px; speed: 0.009; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.89; x-frac: 0.85; y-frac: 0.18; star-size: 3px; speed: 0.013; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.94; x-frac: 0.92; y-frac: 0.74; star-size: 2px; speed: 0.007; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.16; x-frac: 0.17; y-frac: 0.89; star-size: 2px; speed: 0.012; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.28; x-frac: 0.39; y-frac: 0.62; star-size: 2px; speed: 0.006; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.52; x-frac: 0.62; y-frac: 0.07; star-size: 3px; speed: 0.010; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.68; x-frac: 0.74; y-frac: 0.93; star-size: 2px; speed: 0.014; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.86; x-frac: 0.95; y-frac: 0.42; star-size: 2px; speed: 0.009; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.37; x-frac: 0.47; y-frac: 0.31; star-size: 2px; speed: 0.011; intensity: root.safe-intensity; }
+        StarDot { area-w: star-layer.width; area-h: star-layer.height; t: star-layer.t; seed: 0.61; x-frac: 0.88; y-frac: 0.51; star-size: 3px; speed: 0.008; intensity: root.safe-intensity; }
+    }
+}

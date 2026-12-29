@@ -1,0 +1,108 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: beats-native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test
+      - run: cargo build --release
+      - name: Build Windows Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles}\Inno Setup 6\ISCC.exe",
+            (Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
+          ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = @(
+              "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+              "${env:ProgramFiles}\Inno Setup 6\ISCC.exe",
+              (Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
+            ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            throw "Inno Setup compiler (ISCC.exe) not found after install."
+          }
+
+          $root = (Get-Location).Path
+          $outDir = Join-Path $root "target\installer"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+          $iss = @"
+          [Setup]
+          AppId={{7B6E3A40-9C2F-4F81-A8D3-2F49E8B17C01}
+          AppName=Beats
+          AppVersion=8.1.0
+          AppPublisher=Beats
+          DefaultDirName={autopf}\Beats
+          DefaultGroupName=Beats
+          PrivilegesRequired=lowest
+          PrivilegesRequiredOverridesAllowed=dialog
+          OutputDir=$outDir
+          OutputBaseFilename=Beats-Setup-8.1.0
+          SetupIconFile=$root\assets\icons\beats.ico
+          UninstallDisplayIcon={app}\beats.ico
+          Compression=lzma2
+          SolidCompression=yes
+          WizardStyle=modern
+          ChangesAssociations=yes
+
+          [Tasks]
+          Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
+
+          [Files]
+          Source: "$root\target\release\beats-native.exe"; DestDir: "{app}"; Flags: ignoreversion
+          Source: "$root\assets\icons\beats.ico"; DestDir: "{app}"; Flags: ignoreversion
+          Source: "$root\assets\icons\music-file.ico"; DestDir: "{app}"; Flags: ignoreversion
+
+          [Icons]
+          Name: "{group}\Beats"; Filename: "{app}\beats-native.exe"; IconFilename: "{app}\beats.ico"
+          Name: "{autodesktop}\Beats"; Filename: "{app}\beats-native.exe"; IconFilename: "{app}\beats.ico"; Tasks: desktopicon
+
+          [Registry]
+          Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Beats"; ValueData: "Software\Beats\Capabilities"; Flags: uninsdeletevalue
+          Root: HKCU; Subkey: "Software\Beats\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Beats"; Flags: uninsdeletekey
+          Root: HKCU; Subkey: "Software\Beats\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Beats - offline music player with synced lyrics"; Flags: uninsdeletekey
+
+          Root: HKCU; Subkey: "Software\Classes\Beats.AudioFile"; ValueType: string; ValueName: ""; ValueData: "Beats Audio File"; Flags: uninsdeletekey
+          Root: HKCU; Subkey: "Software\Classes\Beats.AudioFile\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\music-file.ico"",0"
+          Root: HKCU; Subkey: "Software\Classes\Beats.AudioFile\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\beats-native.exe"" ""%1"""
+
+          Root: HKCU; Subkey: "Software\Beats\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mp3"; ValueData: "Beats.AudioFile"
+          Root: HKCU; Subkey: "Software\Beats\Capabilities\FileAssociations"; ValueType: string; ValueName: ".flac"; ValueData: "Beats.AudioFile"
+          Root: HKCU; Subkey: "Software\Beats\Capabilities\FileAssociations"; ValueType: string; ValueName: ".m4a"; ValueData: "Beats.AudioFile"
+          Root: HKCU; Subkey: "Software\Beats\Capabilities\FileAssociations"; ValueType: string; ValueName: ".wav"; ValueData: "Beats.AudioFile"
+          Root: HKCU; Subkey: "Software\Beats\Capabilities\FileAssociations"; ValueType: string; ValueName: ".ogg"; ValueData: "Beats.AudioFile"
+          Root: HKCU; Subkey: "Software\Beats\Capabilities\FileAssociations"; ValueType: string; ValueName: ".opus"; ValueData: "Beats.AudioFile"
+
+          Root: HKCU; Subkey: "Software\Classes\.mp3\OpenWithProgids"; ValueType: none; ValueName: "Beats.AudioFile"; Flags: uninsdeletevalue
+          Root: HKCU; Subkey: "Software\Classes\.flac\OpenWithProgids"; ValueType: none; ValueName: "Beats.AudioFile"; Flags: uninsdeletevalue
+          Root: HKCU; Subkey: "Software\Classes\.m4a\OpenWithProgids"; ValueType: none; ValueName: "Beats.AudioFile"; Flags: uninsdeletevalue
+          Root: HKCU; Subkey: "Software\Classes\.wav\OpenWithProgids"; ValueType: none; ValueName: "Beats.AudioFile"; Flags: uninsdeletevalue
+          Root: HKCU; Subkey: "Software\Classes\.ogg\OpenWithProgids"; ValueType: none; ValueName: "Beats.AudioFile"; Flags: uninsdeletevalue
+          Root: HKCU; Subkey: "Software\Classes\.opus\OpenWithProgids"; ValueType: none; ValueName: "Beats.AudioFile"; Flags: uninsdeletevalue
+
+          [Run]
+          Filename: "{app}\beats-native.exe"; Description: "Launch Beats"; Flags: nowait postinstall skipifsilent
+          "@
+
+          $iss = $iss -replace '(?m)^[ \t]+', ''
+          $issPath = Join-Path $env:RUNNER_TEMP "beats-installer.iss"
+          Set-Content -Path $issPath -Value $iss -Encoding UTF8
+          & $iscc $issPath
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beats-native
+          path: beats-native/target/release/beats-native.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beats-installer
+          path: beats-native/target/installer/Beats-Setup-8.1.0.exe

@@ -1,0 +1,329 @@
+import { Theme, TrackCardData, AlbumCardData } from "tokens.slint";
+import { CoverFallback } from "logo.slint";
+import { IconPlay } from "icons.slint";
+
+component SectionHeader inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> action-label;
+    callback action-clicked();
+
+    alignment: space-between;
+    height: 26px;
+
+    Text {
+        text: root.title;
+        font-size: Theme.text-section;
+        font-weight: 700;
+        color: Theme.text-primary;
+        vertical-alignment: center;
+    }
+
+    Rectangle {
+        width: action-txt.preferred-width + 8px;
+        background: transparent;
+
+        action-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.action-clicked(); }
+        }
+
+        action-txt := Text {
+            width: parent.width;
+            height: parent.height;
+            text: root.action-label;
+            font-size: 12px;
+            font-weight: 600;
+            color: action-touch.has-hover ? Theme.accent-hover : Theme.accent;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component RecentCard inherits Rectangle {
+    in property <TrackCardData> track;
+    callback clicked();
+
+    width: 148px;
+    background: transparent;
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    VerticalLayout {
+        spacing: 8px;
+
+        Rectangle {
+            width: 148px;
+            height: 148px;
+            border-radius: Theme.radius-md;
+            clip: true;
+            background: Theme.bg-card;
+
+            if root.track.has-cover : Image {
+                width: parent.width;
+                height: parent.height;
+                source: root.track.cover;
+                image-fit: ImageFit.cover;
+            }
+
+            if !root.track.has-cover : CoverFallback {
+                width: parent.width;
+                height: parent.height;
+                dark: Theme.dark-mode;
+            }
+        }
+
+        VerticalLayout {
+            spacing: 2px;
+
+            Text {
+                text: root.track.title;
+                font-size: Theme.text-card-title;
+                font-weight: 600;
+                color: Theme.text-primary;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.track.artist;
+                font-size: Theme.text-card-sub;
+                color: Theme.text-secondary;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+component AlbumCard inherits Rectangle {
+    in property <AlbumCardData> album;
+    callback clicked();
+
+    width: 212px;
+    background: transparent;
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Rectangle {
+        width: 212px;
+        height: 212px;
+        border-radius: Theme.radius-lg;
+        clip: true;
+        background: Theme.bg-card;
+
+        if root.album.has-cover : Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.album.cover;
+            image-fit: ImageFit.cover;
+        }
+
+        if !root.album.has-cover : CoverFallback {
+            width: parent.width;
+            height: parent.height;
+            dark: Theme.dark-mode;
+        }
+    }
+}
+
+export component HomeView inherits Flickable {
+    in property <int> song-count: 0;
+    in property <int> album-count: 0;
+    in property <[TrackCardData]> recently-played;
+    in property <[TrackCardData]> favourites;
+    in property <[AlbumCardData]> albums;
+
+    callback play-library();
+    callback navigate(string);
+    callback play-track(int);
+    callback open-album(int);
+
+    content-width: self.width;
+
+    VerticalLayout {
+        padding-top: 28px;
+        padding-bottom: 28px;
+        padding-left: 28px;
+        padding-right: 28px;
+        spacing: 28px;
+
+        // Top heading + Play Library button
+        HorizontalLayout {
+            alignment: space-between;
+
+            VerticalLayout {
+                spacing: 4px;
+
+                Text {
+                    text: "Home";
+                    font-size: Theme.text-page-title;
+                    font-weight: 800;
+                    color: Theme.text-primary;
+                }
+
+                Text {
+                    text: "Your offline music library · \{root.song-count} songs · \{root.album-count} albums";
+                    font-size: Theme.text-body;
+                    color: Theme.text-secondary;
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+
+                play-btn := Rectangle {
+                    height: 38px;
+                    width: btn-layout.preferred-width;
+                    border-radius: Theme.radius-pill;
+                    background: play-touch.has-hover ? Theme.accent-hover : Theme.accent;
+
+                    play-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.play-library(); }
+                    }
+
+                    btn-layout := HorizontalLayout {
+                        padding-left: 18px;
+                        padding-right: 20px;
+                        spacing: 8px;
+                        alignment: center;
+
+                        VerticalLayout {
+                            alignment: center;
+                            IconPlay {
+                                width: 13px;
+                                height: 13px;
+                                icon-color: Theme.accent-on;
+                            }
+                        }
+
+                        Text {
+                            text: "Play Library";
+                            font-size: Theme.text-body;
+                            font-weight: 700;
+                            color: Theme.accent-on;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Recently Played section
+        VerticalLayout {
+            spacing: 14px;
+
+            SectionHeader {
+                title: "Recently Played";
+                action-label: "See all";
+                action-clicked => { root.navigate("recent"); }
+            }
+
+            if root.recently-played.length == 0 : Text {
+                text: "No recently played songs yet.";
+                font-size: Theme.text-body;
+                color: Theme.text-muted;
+            }
+
+            if root.recently-played.length > 0 : Flickable {
+                height: 196px;
+                content-height: self.height;
+                content-width: recent-row.preferred-width;
+
+                recent-row := HorizontalLayout {
+                    spacing: 14px;
+                    alignment: start;
+
+                    for item in root.recently-played : RecentCard {
+                        track: item;
+                        clicked => { root.play-track(item.id); }
+                    }
+                }
+            }
+        }
+
+        // Favourites section
+        VerticalLayout {
+            spacing: 12px;
+
+            SectionHeader {
+                title: "Favourites";
+                action-label: "See all";
+                action-clicked => { root.navigate("favourites"); }
+            }
+
+            if root.favourites.length == 0 : Text {
+                text: "Heart any song to keep it handy here.";
+                font-size: Theme.text-body;
+                color: Theme.text-muted;
+            }
+
+            if root.favourites.length > 0 : Flickable {
+                height: 196px;
+                content-height: self.height;
+                content-width: fav-row.preferred-width;
+
+                fav-row := HorizontalLayout {
+                    spacing: 14px;
+                    alignment: start;
+
+                    for item in root.favourites : RecentCard {
+                        track: item;
+                        clicked => { root.play-track(item.id); }
+                    }
+                }
+            }
+        }
+
+        // Playlists section
+        VerticalLayout {
+            spacing: 12px;
+
+            SectionHeader {
+                title: "Playlists";
+                action-label: "Manage";
+                action-clicked => { root.navigate("playlists"); }
+            }
+
+            Rectangle { height: 12px; }
+        }
+
+        // Albums section
+        VerticalLayout {
+            spacing: 14px;
+
+            SectionHeader {
+                title: "Albums";
+                action-label: "See all";
+                action-clicked => { root.navigate("albums"); }
+            }
+
+            if root.albums.length == 0 : Text {
+                text: "No albums scanned yet.";
+                font-size: Theme.text-body;
+                color: Theme.text-muted;
+            }
+
+            if root.albums.length > 0 : Flickable {
+                height: 216px;
+                content-height: self.height;
+                content-width: album-row.preferred-width;
+
+                album-row := HorizontalLayout {
+                    spacing: 16px;
+                    alignment: start;
+
+                    for item in root.albums : AlbumCard {
+                        album: item;
+                        clicked => { root.open-album(item.id); }
+                    }
+                }
+            }
+        }
+    }
+}

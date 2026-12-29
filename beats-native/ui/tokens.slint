@@ -1,0 +1,283 @@
+// Design tokens extracted from the Beats reference screenshots.
+// Style: Current only.
+// Accent: Dark theme uses teal-mint (#3bdac2); Light theme uses sky blue (#2cb9f5).
+// Font: Intentionally unset (platform default) pending user decision on bundling
+// the screenshot font vs. using Windows Segoe UI.
+
+export global Theme {
+    in-out property <bool> dark-mode: true;
+    in-out property <bool> theme-style-album-art: false;
+    in-out property <bool> match-album-art: true;
+    in-out property <int> fixed-accent-index: 0;
+    in-out property <bool> has-dynamic-accent: false;
+    in-out property <color> dynamic-accent: #3bdac2;
+    in-out property <color> dynamic-accent-hover: #4fe3cd;
+    in-out property <color> dynamic-accent-soft: #153330;
+
+    out property <color> accent: match-album-art
+        ? (has-dynamic-accent ? dynamic-accent : (dark-mode ? #3bdac2 : #2cb9f5))
+        : (fixed-accent-index == 0 ? #ef5a44
+          : fixed-accent-index == 1 ? #6366f1
+          : fixed-accent-index == 2 ? #10b981
+          : fixed-accent-index == 3 ? #06b6d4
+          : fixed-accent-index == 4 ? #f59e0b
+          : #f43f5e);
+    out property <color> accent-hover: match-album-art
+        ? (has-dynamic-accent ? dynamic-accent-hover : (dark-mode ? #4fe3cd : #45c3f7))
+        : (fixed-accent-index == 0 ? #f26d59
+          : fixed-accent-index == 1 ? #787bf3
+          : fixed-accent-index == 2 ? #24c790
+          : fixed-accent-index == 3 ? #22c5de
+          : fixed-accent-index == 4 ? #f7a928
+          : #f65672);
+    out property <color> accent-soft: match-album-art
+        ? (has-dynamic-accent ? dynamic-accent-soft : (dark-mode ? #153330 : #e2f5fe))
+        : (fixed-accent-index == 0 ? (dark-mode ? #ef5a442b : #ef5a441f)
+          : fixed-accent-index == 1 ? (dark-mode ? #6366f12b : #6366f11f)
+          : fixed-accent-index == 2 ? (dark-mode ? #10b9812b : #10b9811f)
+          : fixed-accent-index == 3 ? (dark-mode ? #06b6d42b : #06b6d41f)
+          : fixed-accent-index == 4 ? (dark-mode ? #f59e0b2b : #f59e0b1f)
+          : (dark-mode ? #f43f5e2b : #f43f5e1f));
+    out property <color> accent-on:        #ffffff;
+
+    // Tint source for Theme Style = Album Art (follows active accent: album art or selected swatch).
+    // Note: Slint `a.mix(b, f)` returns `a * f + b * (1 - f)`.
+    property <color> ui-tint: accent;
+
+    // Palette (tints smoothly across entire UI when theme-style-album-art is enabled)
+    out property <color> bg-window: theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#0d1112, 0.14) : ui-tint.mix(#f4f6f8, 0.09))
+        : (dark-mode ? #0d1112 : #f4f6f8);
+    out property <color> bg-sidebar: theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#121617, 0.17) : ui-tint.mix(#e8edf1, 0.12))
+        : (dark-mode ? #121617 : #e8edf1);
+    out property <color> bg-player: theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#121617, 0.16) : ui-tint.mix(#ffffff, 0.07))
+        : (dark-mode ? #121617 : #ffffff);
+    out property <color> bg-surface: theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#1d2325, 0.19) : ui-tint.mix(#dce2e7, 0.13))
+        : (dark-mode ? #1d2325 : #dce2e7);
+    out property <color> bg-surface-hover: theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#252c2f, 0.24) : ui-tint.mix(#d1d9e0, 0.16))
+        : (dark-mode ? #252c2f : #d1d9e0);
+    out property <color> bg-card: theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#14191b, 0.16) : ui-tint.mix(#ffffff, 0.06))
+        : (dark-mode ? #14191b : #ffffff);
+    out property <color> bg-card-inset: theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#1b2123, 0.18) : ui-tint.mix(#f4f6f8, 0.10))
+        : (dark-mode ? #1b2123 : #f4f6f8);
+    out property <color> bg-segment: theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#1f2528, 0.20) : ui-tint.mix(#edf0f3, 0.12))
+        : (dark-mode ? #1f2528 : #edf0f3);
+    out property <color> bg-segment-on: theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#14191b, 0.24) : ui-tint.mix(#ffffff, 0.10))
+        : (dark-mode ? #14191b : #ffffff);
+    out property <color> border-subtle: theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#22292b, 0.26) : ui-tint.mix(#e2e7ec, 0.18))
+        : (dark-mode ? #22292b : #e2e7ec);
+    out property <color> border-control: theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#2d3538, 0.30) : ui-tint.mix(#d5dce2, 0.22))
+        : (dark-mode ? #2d3538 : #d5dce2);
+
+    out property <color> text-primary:     dark-mode ? #f3f6f8 : #11161a;
+    out property <color> text-secondary:   dark-mode ? #8d989d : #5e6a73;
+    out property <color> text-muted:       dark-mode ? #6c777c : #7b8790;
+
+    // Now Playing, fallback cover overlay, toast, and modal tokens
+    out property <color> np-bg-start-default: dark-mode ? #163332 : #cfe5ec;
+    out property <color> np-bg-end-default:   dark-mode ? #0b1416 : #f0f5f7;
+    out property <color> np-blur-dim-top:     dark-mode ? #080b0d8c : #f4f6f89e;
+    out property <color> np-blur-dim-bottom:  dark-mode ? #080b0dcc : #f4f6f8c8;
+    out property <color> np-ctrl-bg:          dark-mode ? #ffffff18 : #0e141812;
+    out property <color> np-ctrl-hover:       dark-mode ? #ffffff28 : #0e14181f;
+    out property <color> np-ctrl-border:      dark-mode ? #ffffff22 : #0e14181a;
+    out property <color> np-text-primary:     dark-mode ? #ffffff : #11161a;
+    out property <color> np-text-muted:       dark-mode ? #ffffffb8 : #475569;
+    out property <color> np-lyric-dim:        dark-mode ? #ffffff5c : #11161a55;
+    out property <color> np-lyric-near:       dark-mode ? #ffffff99 : #11161a8c;
+    out property <color> cover-scrim-top:     #00000000;
+    out property <color> cover-scrim-bottom:  #000000c8;
+    out property <color> cover-overlay-title: #ffffff;
+    out property <color> cover-overlay-sub:   #ffffffcc;
+    out property <color> modal-backdrop:      #0000008c;
+    out property <color> toast-bg:            dark-mode ? #151b1de8 : #11161ae8;
+    out property <color> toast-border:        #ffffff24;
+    out property <color> toast-text:          #f8fafc;
+    out property <color> danger-bg:           #dc2626;
+    out property <color> danger-hover:        #ef4444;
+    out property <color> danger-text:         #ffffff;
+
+    out property <color> play-btn-bg:      accent;
+    out property <color> play-btn-fg:      accent-on;
+
+    out property <color> slider-track:     theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#2d3437, 0.22) : ui-tint.mix(#d6dce1, 0.14))
+        : (dark-mode ? #2d3437 : #d6dce1);
+    out property <color> vol-thumb:        dark-mode ? #f3f6f8 : #0e1418;
+
+    out property <color> warn-bg:          dark-mode ? #2a2112 : #fcf2e3;
+    out property <color> warn-border:      dark-mode ? #6b4b16 : #f4ce93;
+    out property <color> warn-heading:     dark-mode ? #f5b63b : #f0a500;
+    out property <color> warn-text:        dark-mode ? #f2c97d : #8a4b08;
+
+    out property <color> error-bg:         dark-mode ? #3a1f22 : #fdecea;
+    out property <color> error-border:     dark-mode ? #6e3137 : #f3b8b2;
+    out property <color> error-text:       dark-mode ? #f7b8b8 : #8c2620;
+
+    // Appearance accent swatch presets (in exact screenshot order)
+    out property <color> swatch-red:       #ef5a44;
+    out property <color> swatch-indigo:    #6366f1;
+    out property <color> swatch-green:     #10b981;
+    out property <color> swatch-cyan:      #06b6d4;
+    out property <color> swatch-amber:     #f59e0b;
+    out property <color> swatch-pink:      #f43f5e;
+
+    // Liquid-glass UI tokens (unified dynamically with Theme.accent and Theme Style)
+    out property <color> glass-sheen-strong:        dark-mode ? #ffffff55 : #ffffffe6;
+    out property <color> glass-sheen-soft:          dark-mode ? #ffffff18 : #ffffff88;
+    out property <color> glass-search-bg:           theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#1d2329, 0.18).with-alpha(0.86) : ui-tint.mix(#dde2e8, 0.10).with-alpha(0.82))
+        : (dark-mode ? #1d2329d9 : #dde2e8cc);
+    out property <color> glass-search-border:       dark-mode ? #ffffff1c : #ffffffd9;
+    out property <color> glass-nav-active-top:      theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#2a3138, 0.28).with-alpha(0.90) : ui-tint.mix(#f7f9fc, 0.16).with-alpha(0.80))
+        : (dark-mode ? #2a3138e6 : #f7f9fcb8);
+    out property <color> glass-nav-active-bottom:   theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#1d2228, 0.22).with-alpha(0.90) : ui-tint.mix(#e3e7ec, 0.14).with-alpha(0.88))
+        : (dark-mode ? #1d2228e6 : #e3e7ece0);
+    out property <color> glass-nav-active-border:   theme-style-album-art
+        ? ui-tint.with-alpha(dark-mode ? 0.36 : 0.42)
+        : (dark-mode ? #ffffff24 : #ffffffe6);
+    out property <color> glass-nav-hover:           dark-mode ? #ffffff12 : #ffffff99;
+    out property <color> glass-nav-shadow:          dark-mode ? #00000055 : #4b5d751f;
+
+    out property <color> glass-seg-track-top:       theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#1e242b, 0.18).with-alpha(0.90) : ui-tint.mix(#e5e9ef, 0.10))
+        : (dark-mode ? #1e242be6 : #e5e9ef);
+    out property <color> glass-seg-track-bottom:    theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#161b20, 0.18).with-alpha(0.90) : ui-tint.mix(#dce2ea, 0.12))
+        : (dark-mode ? #161b20e6 : #dce2ea);
+    out property <color> glass-seg-border:          dark-mode ? #ffffff1c : #cbd5e199;
+    out property <color> glass-seg-on-top:          theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#2d353e, 0.28).with-alpha(0.92) : ui-tint.mix(#ffffff, 0.08))
+        : (dark-mode ? #2d353ee6 : #ffffff);
+    out property <color> glass-seg-on-bottom:       theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#1e242b, 0.24).with-alpha(0.92) : ui-tint.mix(#eef3f8, 0.12))
+        : (dark-mode ? #1e242be6 : #eef3f8);
+    out property <color> glass-seg-on-border:       dark-mode ? #ffffff2e : #ffffff;
+    out property <color> glass-seg-on-shadow:       dark-mode ? #00000066 : #4b5d752e;
+
+    out property <color> glass-orb-top:             dark-mode ? #46505a66 : #ffffffe6;
+    out property <color> glass-orb-bottom:          dark-mode ? #1c222899 : #e8edf3d9;
+    out property <color> glass-orb-hover:           dark-mode ? #5a687580 : #ffffff;
+    out property <color> glass-orb-border:          dark-mode ? #c8e1f566 : #d5dfe8;
+    out property <color> glass-orb-shadow:          dark-mode ? #00000066 : #41556e28;
+    out property <color> glass-orb-ice-glow:        accent.with-alpha(dark-mode ? 0.24 : 0.18);
+    out property <color> glass-orb-ice-border:      accent.mix(#ffffff, 0.62).with-alpha(dark-mode ? 0.58 : 0.72);
+    out property <color> glass-orb-ice-shadow:      accent.with-alpha(dark-mode ? 0.36 : 0.24);
+    out property <color> glass-orb-amber-glow:      dark-mode ? #ffb84d2e : #ffcf7022;
+    out property <color> glass-orb-amber-border:    dark-mode ? #ffdfa099 : #f0d7a8;
+    out property <color> glass-orb-amber-shadow:    dark-mode ? #ffad3b66 : #d98d1a33;
+
+    out property <color> glass-bar-top-border:      theme-style-album-art
+        ? ui-tint.with-alpha(dark-mode ? 0.24 : 0.20)
+        : (dark-mode ? #ffffff18 : #d6dee8);
+    out property <color> glass-bar-sheen:           dark-mode ? #ffffff0b : #ffffffb3;
+    out property <color> glass-thumb-frame-bg:      theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#2b3540, 0.22).with-alpha(0.80) : ui-tint.mix(#eef4f9, 0.12))
+        : (dark-mode ? #2b3540cc : #eef4f9);
+    out property <color> glass-thumb-frame-border:  theme-style-album-art
+        ? ui-tint.mix(#ffffff, 0.55).with-alpha(dark-mode ? 0.48 : 0.85)
+        : (dark-mode ? #d8ecff66 : #ffffff);
+    out property <color> glass-thumb-frame-shadow:  dark-mode ? #00000080 : #4b617a38;
+
+    // Unified Play / Pause orb (tracks Theme.accent dynamically)
+    out property <color> glass-play-core:           accent.mix(#ffffff, 0.42);
+    out property <color> glass-play-mid:            accent;
+    out property <color> glass-play-edge:           accent.mix(#000000, dark-mode ? 0.62 : 0.78);
+    out property <color> glass-play-border:         accent.mix(#ffffff, 0.35);
+    out property <color> glass-play-glow:           accent.with-alpha(dark-mode ? 0.58 : 0.38);
+    out property <color> glass-play-spec:           dark-mode ? #ffffffb8 : #ffffffcc;
+    out property <color> glass-play-rim-outer:      accent.mix(#ffffff, 0.48).with-alpha(dark-mode ? 0.56 : 0.68);
+
+    out property <color> glass-track-bg:            theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#2a3138, 0.18) : ui-tint.mix(#d8dfe6, 0.12))
+        : (dark-mode ? #2a3138 : #d8dfe6);
+    out property <color> glass-track-border:        dark-mode ? #ffffff14 : #c3ced9;
+
+    // Unified Seek bar (tracks Theme.accent dynamically)
+    out property <color> glass-seek-start:          accent.mix(#000000, dark-mode ? 0.88 : 0.94);
+    out property <color> glass-seek-mid:            accent;
+    out property <color> glass-seek-end:            accent.mix(#ffffff, 0.72);
+    out property <color> glass-seek-glow:           accent.with-alpha(dark-mode ? 0.52 : 0.34);
+    out property <color> glass-seek-thumb-core:     accent.mix(#ffffff, 0.25);
+    out property <color> glass-seek-thumb-edge:     accent;
+    out property <color> glass-seek-thumb-border:   accent.mix(#ffffff, 0.32);
+
+    // Unified Volume bar (tracks Theme.accent dynamically)
+    out property <color> glass-vol-start:           accent;
+    out property <color> glass-vol-end:             accent.mix(#ffffff, 0.76);
+    out property <color> glass-vol-glow:            accent.with-alpha(dark-mode ? 0.52 : 0.34);
+    out property <color> glass-vol-thumb-core:      accent.mix(#ffffff, 0.25);
+    out property <color> glass-vol-thumb-edge:      accent;
+    out property <color> glass-vol-thumb-border:    accent.mix(#ffffff, 0.32);
+
+    // Unified Lyrics active button tile (tracks Theme.accent dynamically)
+    out property <color> glass-lyrics-active-top: dark-mode
+        ? accent.mix(#000000, 0.38).with-alpha(0.84)
+        : accent.mix(#ffffff, 0.22).with-alpha(0.92);
+    out property <color> glass-lyrics-active-bot: dark-mode
+        ? accent.mix(#000000, 0.24).with-alpha(0.88)
+        : accent.mix(#ffffff, 0.14).with-alpha(0.88);
+    out property <color> glass-lyrics-active-bdr:   accent.with-alpha(dark-mode ? 0.58 : 0.52);
+    out property <color> glass-lyrics-active-glow:  accent.with-alpha(dark-mode ? 0.38 : 0.26);
+
+    // Layout metrics
+    out property <length> sidebar-width:   216px;
+    out property <length> player-height:   76px;
+    out property <length> np-cover-lyrics-gap: 72px;
+    out property <length> np-lyric-active-size: 22px;
+    out property <length> np-lyric-inactive-size: 16px;
+    out property <length> np-lyric-row-height: 46px;
+    out property <length> np-lyric-active-row-height: 66px;
+    out property <length> np-lyric-centre-active-size: 28px;
+    out property <length> np-lyric-centre-inactive-size: 20px;
+    out property <length> np-lyric-centre-row-height: 60px;
+    out property <length> np-lyric-centre-active-row-height: 88px;
+    out property <length> np-lyric-row-v-padding: 6px;
+    out property <length> radius-sm:       8px;
+    out property <length> radius-md:       10px;
+    out property <length> radius-lg:       12px;
+    out property <length> radius-card:     16px;
+    out property <length> radius-pill:     20px;
+
+    // Font sizes
+    out property <length> text-page-title: 32px;
+    out property <length> text-section:    16px;
+    out property <length> text-brand:      16px;
+    out property <length> text-body:       13px;
+    out property <length> text-nav:        13.5px;
+    out property <length> text-card-title: 12.5px;
+    out property <length> text-card-sub:   11.5px;
+    out property <length> text-caption:    11px;
+    out property <length> text-time:       10.5px;
+}
+
+export struct TrackCardData {
+    id: int,
+    title: string,
+    artist: string,
+    album: string,
+    duration: string,
+    cover: image,
+    has-cover: bool,
+    is-favourite: bool,
+}
+
+export struct AlbumCardData {
+    id: int,
+    title: string,
+    artist: string,
+    cover: image,
+    has-cover: bool,
+}

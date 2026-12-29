@@ -1,0 +1,220 @@
+// About screen matching screenshot 11 (Light Mode / Dark Mode animated logo showcase)
+// with AboutSlint included for Slint royalty-free licence attribution.
+
+import { AboutSlint, Palette } from "std-widgets.slint";
+import { BeatsLogo } from "logo.slint";
+import { IconRefresh, IconClose } from "icons.slint";
+
+component Sparkle inherits Path {
+    width: 34px;
+    height: 34px;
+    viewbox-width: 100;
+    viewbox-height: 100;
+    commands: "M50 0 L62 35 L100 50 L62 64 L50 100 L37 64 L0 50 L37 35 Z";
+    fill: #ffffff;
+    opacity: sparkle-on ? 0.65 : 0.3;
+    in-out property <bool> sparkle-on: false;
+    Timer { interval: 1.8s; running: true; triggered => { root.sparkle-on = !root.sparkle-on; } }
+    animate opacity { duration: 1.8s; easing: ease-in-out; }
+}
+
+component LightPanel inherits Rectangle {
+    in property <float> enter: 1;
+
+    background: @radial-gradient(circle,
+        #ffffff 0%, #ffffff 28%, #f8fafb 57%, #e9eef1 100%);
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 20px;
+        padding: 40px;
+
+        Text {
+            horizontal-alignment: center;
+            text: "LIGHT MODE";
+            font-size: 12px;
+            font-weight: 500;
+            letter-spacing: 0.7px;
+            opacity: 0.75;
+            color: #252d35;
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            BeatsLogo { dark: false; enter: root.enter; }
+        }
+
+        Text {
+            horizontal-alignment: center;
+            text: "OFFLINE MUSIC PLAYER";
+            font-size: 12px;
+            font-weight: 500;
+            letter-spacing: 0.7px;
+            opacity: 0.75;
+            color: #252d35;
+        }
+    }
+}
+
+component DarkPanel inherits Rectangle {
+    in property <float> enter: 1;
+
+    background: @radial-gradient(circle,
+        #202a32 0%, #12191e 46%, #0c1115 100%);
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 20px;
+        padding: 40px;
+
+        Text {
+            horizontal-alignment: center;
+            text: "DARK MODE";
+            font-size: 12px;
+            font-weight: 500;
+            letter-spacing: 0.7px;
+            opacity: 0.75;
+            color: #f5f8fb;
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            BeatsLogo { dark: true; enter: root.enter; }
+        }
+
+        Text {
+            horizontal-alignment: center;
+            text: "BEATS · LOCAL FIRST";
+            font-size: 12px;
+            font-weight: 500;
+            letter-spacing: 0.7px;
+            opacity: 0.75;
+            color: #f5f8fb;
+        }
+    }
+
+    Sparkle {
+        x: parent.width - 66px;
+        y: 80px;
+    }
+}
+
+export component AboutShowcase inherits Rectangle {
+    callback close();
+
+    property <float> enter-value: 1;
+    property <bool> replaying: false;
+
+    replay-timer := Timer {
+        interval: 60ms;
+        running: root.replaying;
+        triggered => {
+            root.replaying = false;
+            root.enter-value = 1;
+        }
+    }
+
+    background: #0c1115;
+
+    HorizontalLayout {
+        LightPanel { enter: root.enter-value; }
+        DarkPanel { enter: root.enter-value; }
+    }
+
+    // Top-right Replay & Close controls (matching screenshot 11)
+    HorizontalLayout {
+        x: parent.width - self.width - 20px;
+        y: 18px;
+        width: self.preferred-width;
+        height: 36px;
+        spacing: 10px;
+
+        Rectangle {
+            height: 34px;
+            width: replay-row.preferred-width;
+            border-radius: 17px;
+            background: #141b20e0;
+            border-width: 1px;
+            border-color: #ffffff2e;
+
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.enter-value = 0;
+                    root.replaying = true;
+                }
+            }
+
+            replay-row := HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 16px;
+                spacing: 6px;
+                alignment: center;
+
+                VerticalLayout {
+                    alignment: center;
+                    IconRefresh {
+                        width: 14px;
+                        height: 14px;
+                        icon-color: #f5f8fb;
+                    }
+                }
+
+                Text {
+                    text: "Replay";
+                    font-size: 12.5px;
+                    font-weight: 600;
+                    color: #f5f8fb;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        Rectangle {
+            width: 34px;
+            height: 34px;
+            border-radius: 17px;
+            background: #141b20e0;
+            border-width: 1px;
+            border-color: #ffffff2e;
+
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.close(); }
+            }
+
+            HorizontalLayout {
+                alignment: center;
+                VerticalLayout {
+                    alignment: center;
+                    IconClose {
+                        width: 15px;
+                        height: 15px;
+                        icon-color: #f5f8fb;
+                    }
+                }
+            }
+        }
+    }
+
+    // Slint royalty-free licence attribution widget inside the About panel
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - 14px;
+        width: about-slint-wrap.preferred-width;
+        height: about-slint-wrap.preferred-height;
+        border-radius: 10px;
+        background: Palette.background;
+        border-width: 1px;
+        border-color: Palette.border;
+
+        about-slint-wrap := VerticalLayout {
+            padding-top: 6px;
+            padding-bottom: 6px;
+            padding-left: 12px;
+            padding-right: 12px;
+
+            AboutSlint {}
+        }
+    }
+}

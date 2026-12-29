@@ -1,0 +1,1048 @@
+import { ListView, ScrollView, TextEdit } from "std-widgets.slint";
+import { Theme } from "tokens.slint";
+import {
+    IconChevronLeft, IconAccentStyle, IconSun, IconMoon,
+    IconHeart, IconPencil, IconUpload, IconClose,
+} from "icons.slint";
+
+export struct LyricLineItem {
+    index: int,
+    time-secs: float,
+    text: string,
+}
+
+export struct LyricPickerSong {
+    index: int,
+    title: string,
+    artist: string,
+}
+
+component RoundIconBtn inherits Rectangle {
+    in property <length> size: 36px;
+    in property <bool> active: false;
+    callback clicked();
+
+    width: size;
+    height: size;
+    border-radius: size / 2;
+    background: root.active
+        ? Theme.accent-soft
+        : (touch.has-hover ? Theme.np-ctrl-hover : Theme.np-ctrl-bg);
+    border-width: 1px;
+    border-color: root.active ? Theme.accent : Theme.np-ctrl-border;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+    }
+}
+
+export component NowPlayingView inherits Rectangle {
+    in property <string> title: "";
+    in property <string> artist: "";
+    in property <string> album: "";
+    in property <image> cover;
+    in property <bool> has-real-cover: false;
+    in property <bool> is-favourite: false;
+    in property <color> bg-start: Theme.np-bg-start-default;
+    in property <color> bg-end: Theme.np-bg-end-default;
+    in property <int> bg-mode: 0; // 0 = Blur cover, 1 = Colour gradient
+    in property <image> bg-image;
+
+    in property <[LyricLineItem]> lyrics-lines;
+    in property <int> active-lyric-index: -1;
+    in-out property <bool> sync-following: true;
+    in property <int> lyrics-font-style: 0;
+    in property <int> lyrics-font-percent: 145;
+    in property <int> lyrics-layout: 0; // 0 = cover, 1 = centre
+    in property <bool> show-external-toast: false;
+
+    callback back-home();
+    callback toggle-theme();
+    callback toggle-lyrics-layout();
+    callback toggle-favourite();
+    callback open-editor();
+    callback open-import();
+    callback seek-to-time(float);
+    callback user-scrolled();
+    callback resync-clicked();
+
+    property <bool> is-centre-layout: root.lyrics-layout == 1;
+    property <float> row-scale: max(1.0, root.lyrics-font-percent / 145.0);
+    property <length> last-auto-y: 0px;
+    // Real middle of the active row, reported by the row itself (wrapped rows differ in height)
+    property <length> active-row-center: 0px;
+    property <length> row-height: (root.is-centre-layout
+        ? Theme.np-lyric-centre-row-height
+        : Theme.np-lyric-row-height) * root.row-scale;
+    property <length> active-row-height: (root.is-centre-layout
+        ? Theme.np-lyric-centre-active-row-height
+        : Theme.np-lyric-active-row-height) * root.row-scale;
+    property <length> row-v-padding: Theme.np-lyric-row-v-padding * root.row-scale;
+
+    public function center-active-lyric() {
+        if (root.sync-following && root.active-lyric-index >= 0 && root.lyrics-lines.length > 0) {
+            root.last-auto-y = max(
+                min(0px, lyrics-list.visible-height - lyrics-list.content-height),
+                min(0px, lyrics-list.visible-height / 2 - root.active-row-center)
+            );
+            lyrics-list.content-y = root.last-auto-y;
+        }
+    }
+
+    property <string> lyric-font-family:
+        root.lyrics-font-style == 1 ? "Arial"
+        : root.lyrics-font-style == 3 ? "Trebuchet MS"
+        : root.lyrics-font-style == 4 ? "Georgia"
+        : root.lyrics-font-style == 5 ? "Consolas"
+        : "";
+    property <length> active-font-size:
+        (root.is-centre-layout ? Theme.np-lyric-centre-active-size : Theme.np-lyric-active-size)
+        * (root.lyrics-font-percent / 100.0);
+    property <length> inactive-font-size:
+        (root.is-centre-layout ? Theme.np-lyric-centre-inactive-size : Theme.np-lyric-inactive-size)
+        * (root.lyrics-font-percent / 100.0);
+
+    background: @linear-gradient(135deg, root.bg-start 0%, root.bg-end 100%);
+    clip: true;
+
+    // Blurred cover background (Mode 0) with readability dim scrim for both dark and light themes
+    if root.bg-mode == 0 : Image {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        source: root.bg-image;
+        image-fit: ImageFit.cover;
+    }
+
+    if root.bg-mode == 0 : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        background: @linear-gradient(180deg, Theme.np-blur-dim-top 0%, Theme.np-blur-dim-bottom 100%);
+    }
+
+    VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        padding-top: 20px;
+        padding-bottom: 16px;
+        padding-left: 28px;
+        padding-right: 24px;
+        spacing: 16px;
+
+        // Top bar: "< Home" left; sparkle style, theme icon, "BEATS" right
+        HorizontalLayout {
+            height: 36px;
+            alignment: space-between;
+
+            Rectangle {
+                height: 36px;
+                width: back-row.preferred-width;
+                border-radius: Theme.radius-pill;
+                background: back-touch.has-hover ? Theme.np-ctrl-hover : Theme.np-ctrl-bg;
+                border-width: 1px;
+                border-color: Theme.np-ctrl-border;
+
+                back-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.back-home(); }
+                }
+
+                back-row := HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 16px;
+                    spacing: 4px;
+                    alignment: center;
+
+                    VerticalLayout {
+                        alignment: center;
+                        IconChevronLeft {
+                            width: 15px;
+                            height: 15px;
+                            icon-color: Theme.np-text-primary;
+                        }
+                    }
+
+                    Text {
+                        text: "Home";
+                        font-size: 13px;
+                        font-weight: 600;
+                        color: Theme.np-text-primary;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: end;
+
+                RoundIconBtn {
+                    size: 36px;
+                    active: root.is-centre-layout;
+                    clicked => { root.toggle-lyrics-layout(); }
+                    IconAccentStyle {
+                        width: 16px;
+                        height: 16px;
+                        icon-color: root.is-centre-layout ? Theme.accent : Theme.np-text-primary;
+                    }
+                }
+
+                RoundIconBtn {
+                    size: 36px;
+                    clicked => { root.toggle-theme(); }
+                    if Theme.dark-mode : IconSun {
+                        width: 16px;
+                        height: 16px;
+                        icon-color: Theme.np-text-primary;
+                    }
+                    if !Theme.dark-mode : IconMoon {
+                        width: 16px;
+                        height: 16px;
+                        icon-color: Theme.np-text-primary;
+                    }
+                }
+
+                Text {
+                    text: "BEATS";
+                    font-size: 12.5px;
+                    font-weight: 700;
+                    letter-spacing: 2px;
+                    color: Theme.np-text-muted;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Main content: cover + meta on left (cover mode) or full-width centred lyrics (centre mode)
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: root.is-centre-layout ? 0px : Theme.np-cover-lyrics-gap;
+
+            // Left column: large square cover, title + heart/pencil, subtitle (hidden in centre mode)
+            if !root.is-centre-layout : VerticalLayout {
+                width: min(390px, max(270px, root.width * 0.31));
+                alignment: center;
+                spacing: 16px;
+
+                Rectangle {
+                    width: parent.width;
+                    height: parent.width;
+                    border-radius: Theme.radius-card;
+                    clip: true;
+                    background: Theme.bg-card;
+
+                    Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: root.cover;
+                        image-fit: ImageFit.cover;
+                    }
+
+                    // Fallback footer overlay matching reference screenshots
+                    if !root.has-real-cover : Rectangle {
+                        x: 0px;
+                        y: parent.height - 96px;
+                        width: parent.width;
+                        height: 96px;
+                        background: @linear-gradient(180deg, Theme.cover-scrim-top 0%, Theme.cover-scrim-bottom 100%);
+
+                        VerticalLayout {
+                            padding-left: 18px;
+                            padding-right: 18px;
+                            padding-bottom: 16px;
+                            alignment: end;
+                            spacing: 2px;
+
+                            Text {
+                                text: "Local Library";
+                                font-size: 19px;
+                                font-weight: 800;
+                                color: Theme.cover-overlay-title;
+                                overflow: elide;
+                            }
+
+                            Text {
+                                text: root.album != "" && root.album != "Unknown Album"
+                                    ? root.album
+                                    : (root.artist != "" ? root.artist : "Unknown Artist");
+                                font-size: 12.5px;
+                                color: Theme.cover-overlay-sub;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: space-between;
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+
+                        Text {
+                            text: root.title == "" ? "Nothing playing" : root.title;
+                            font-size: 24px;
+                            font-weight: 800;
+                            color: Theme.np-text-primary;
+                            wrap: word-wrap;
+                        }
+
+                        Text {
+                            text: (root.artist == "" ? "Unknown Artist" : root.artist)
+                                + " — "
+                                + (root.album == "" ? "Unknown Album" : root.album)
+                                + " — Local Library";
+                            font-size: 12.5px;
+                            color: Theme.np-text-muted;
+                            overflow: elide;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: end;
+
+                        VerticalLayout {
+                            alignment: start;
+                            RoundIconBtn {
+                                size: 34px;
+                                active: root.is-favourite;
+                                clicked => { root.toggle-favourite(); }
+                                IconHeart {
+                                    width: 15px;
+                                    height: 15px;
+                                    filled: root.is-favourite;
+                                    icon-color: root.is-favourite ? Theme.accent : Theme.np-text-primary;
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: start;
+                            RoundIconBtn {
+                                size: 34px;
+                                clicked => { root.open-editor(); }
+                                IconPencil {
+                                    width: 15px;
+                                    height: 15px;
+                                    icon-color: Theme.np-text-primary;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Right column: synced lyrics or empty state
+            Rectangle {
+                horizontal-stretch: 1;
+                background: transparent;
+
+                // Empty state matching reference screenshots verbatim
+                if root.lyrics-lines.length == 0 : VerticalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    alignment: center;
+                    spacing: 14px;
+
+                    Text {
+                        text: "No synced lyrics yet";
+                        font-size: 22px;
+                        font-weight: 800;
+                        color: Theme.np-text-primary;
+                        horizontal-alignment: center;
+                    }
+
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 6px;
+
+                        Text {
+                            text: "Add an";
+                            font-size: 13px;
+                            color: Theme.np-text-muted;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            height: 22px;
+                            width: ext-txt.preferred-width + 12px;
+                            border-radius: 5px;
+                            background: Theme.np-ctrl-bg;
+                            border-width: 1px;
+                            border-color: Theme.np-ctrl-border;
+
+                            ext-txt := Text {
+                                width: parent.width;
+                                height: parent.height;
+                                text: ".lrc";
+                                font-family: "Consolas";
+                                font-size: 11.5px;
+                                color: Theme.np-text-primary;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                        Text {
+                            text: "file to your lyrics folder, or choose an option below.";
+                            font-size: 13px;
+                            color: Theme.np-text-muted;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-top: 6px;
+                        alignment: center;
+                        spacing: 12px;
+
+                        Rectangle {
+                            height: 40px;
+                            width: paste-inner.preferred-width;
+                            border-radius: Theme.radius-md;
+                            background: paste-touch.has-hover ? Theme.accent-hover : Theme.accent;
+
+                            paste-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.open-editor(); }
+                            }
+
+                            paste-inner := HorizontalLayout {
+                                padding-left: 18px;
+                                padding-right: 20px;
+                                spacing: 8px;
+                                alignment: center;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    IconPencil {
+                                        width: 15px;
+                                        height: 15px;
+                                        icon-color: Theme.accent-on;
+                                    }
+                                }
+
+                                Text {
+                                    text: "Paste Lyrics";
+                                    font-size: 13px;
+                                    font-weight: 700;
+                                    color: Theme.accent-on;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 40px;
+                            width: imp-inner.preferred-width;
+                            border-radius: Theme.radius-md;
+                            background: imp-touch.has-hover ? Theme.np-ctrl-hover : Theme.np-ctrl-bg;
+                            border-width: 1px;
+                            border-color: Theme.np-ctrl-border;
+
+                            imp-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.open-import(); }
+                            }
+
+                            imp-inner := HorizontalLayout {
+                                padding-left: 18px;
+                                padding-right: 20px;
+                                spacing: 8px;
+                                alignment: center;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    IconUpload {
+                                        width: 15px;
+                                        height: 15px;
+                                        icon-color: Theme.np-text-primary;
+                                    }
+                                }
+
+                                Text {
+                                    text: "Import Lyrics";
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    color: Theme.np-text-primary;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Synced lyrics scrollable view (always in scope so center-active-lyric compiles cleanly)
+                Rectangle {
+                    width: parent.width;
+                    height: parent.height;
+                    visible: root.lyrics-lines.length > 0;
+                    clip: true;
+
+                    lyrics-list := ScrollView {
+                        width: parent.width;
+                        height: parent.height;
+                        content-width: self.visible-width;
+                        content-height: lyrics-column.preferred-height;
+
+                        scrolled => {
+                            if root.sync-following && abs(self.content-y - root.last-auto-y) > 4px {
+                                root.sync-following = false;
+                                root.user-scrolled();
+                            }
+                        }
+
+                        lyrics-column := VerticalLayout {
+                            x: 0px;
+                            y: 0px;
+                            width: lyrics-list.visible-width;
+                            height: self.preferred-height;
+
+                            for line in root.lyrics-lines : Rectangle {
+                                width: parent.width;
+                                height: max(
+                                    line.index == root.active-lyric-index
+                                        ? root.active-row-height
+                                        : root.row-height,
+                                    row-inner.preferred-height
+                                );
+                                background: transparent;
+
+                                // Re-centres after line change, font size change, resize or layout toggle
+                                property <length> center-y: line.index == root.active-lyric-index
+                                    ? self.y + self.height / 2
+                                    : -1px;
+                                changed center-y => {
+                                    if self.center-y >= 0px {
+                                        root.active-row-center = self.center-y;
+                                        root.center-active-lyric();
+                                    }
+                                }
+
+                                line-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.seek-to-time(line.time-secs); }
+                                    double-clicked => { root.open-editor(); }
+                                }
+
+                                row-inner := VerticalLayout {
+                                    width: parent.width;
+                                    alignment: center;
+                                    padding-top: root.row-v-padding;
+                                    padding-bottom: root.row-v-padding;
+                                    padding-left: root.is-centre-layout ? 6px : 4px;
+                                    padding-right: root.is-centre-layout ? 6px : 8px;
+
+                                    Text {
+                                        text: line.text == "" ? "♪" : line.text;
+                                        font-family: root.lyric-font-family;
+                                        font-size: line.index == root.active-lyric-index
+                                            ? root.active-font-size
+                                            : root.inactive-font-size;
+                                        font-weight: line.index == root.active-lyric-index ? 800 : 600;
+                                        color: line.index == root.active-lyric-index
+                                            ? Theme.np-text-primary
+                                            : (line.index == root.active-lyric-index + 1 || line.index == root.active-lyric-index - 1
+                                                ? Theme.np-lyric-near
+                                                : Theme.np-lyric-dim);
+                                        horizontal-alignment: root.is-centre-layout
+                                            ? TextHorizontalAlignment.center
+                                            : TextHorizontalAlignment.left;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Bottom-right "Synced" pill / clickable "Sync" button
+                    Rectangle {
+                        x: parent.width - self.width - 8px;
+                        y: parent.height - self.height - 8px;
+                        height: 32px;
+                        width: sync-inner.preferred-width;
+                        border-radius: Theme.radius-pill;
+                        background: root.sync-following
+                            ? Theme.np-ctrl-bg
+                            : (sync-touch.has-hover ? Theme.accent-hover : Theme.accent);
+                        border-width: 1px;
+                        border-color: root.sync-following ? Theme.np-ctrl-border : Theme.accent;
+
+                        sync-touch := TouchArea {
+                            mouse-cursor: root.sync-following ? default : pointer;
+                            clicked => {
+                                if !root.sync-following {
+                                    root.sync-following = true;
+                                    root.resync-clicked();
+                                }
+                            }
+                        }
+
+                        sync-inner := HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 14px;
+                            spacing: 6px;
+                            alignment: center;
+
+                            VerticalLayout {
+                                alignment: center;
+                                IconPencil {
+                                    width: 13px;
+                                    height: 13px;
+                                    icon-color: root.sync-following ? Theme.np-text-primary : Theme.accent-on;
+                                }
+                            }
+
+                            Text {
+                                text: root.sync-following ? "Synced" : "Sync";
+                                font-size: 12px;
+                                font-weight: 700;
+                                color: root.sync-following ? Theme.np-text-primary : Theme.accent-on;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // External file toast (auto-hides after ~3 seconds)
+    if root.show-external-toast : Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - 16px;
+        height: 34px;
+        width: toast-txt.preferred-width + 32px;
+        border-radius: Theme.radius-pill;
+        background: Theme.toast-bg;
+        border-width: 1px;
+        border-color: Theme.toast-border;
+
+        toast-txt := Text {
+            width: parent.width;
+            height: parent.height;
+            text: "Playing file outside your library — not added";
+            font-size: 12px;
+            font-weight: 600;
+            color: Theme.toast-text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component LyricsEditorModal inherits Rectangle {
+    in property <string> song-title;
+    in property <string> song-artist;
+    in property <string> target-subtitle;
+    in-out property <string> editor-text;
+    in property <[string]> warnings;
+    in property <[string]> errors;
+
+    callback text-changed(string);
+    callback insert-timestamp();
+    callback import-lrc();
+    callback cancel();
+    callback save-and-resync();
+
+    background: Theme.modal-backdrop;
+
+    TouchArea {}
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(760px, parent.width - 48px);
+        height: min(620px, parent.height - 48px);
+        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
+        border-width: 1px;
+        border-color: Theme.border-control;
+
+        VerticalLayout {
+            padding: 22px;
+            spacing: 14px;
+
+            // Header
+            HorizontalLayout {
+                alignment: space-between;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 3px;
+
+                    Text {
+                        text: "Edit Synced Lyrics";
+                        font-size: 20px;
+                        font-weight: 800;
+                        color: Theme.text-primary;
+                    }
+
+                    Text {
+                        text: root.song-title + " · " + root.song-artist + " · " + root.target-subtitle;
+                        font-size: 12px;
+                        color: Theme.text-secondary;
+                        overflow: elide;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: start;
+                    Rectangle {
+                        width: 30px;
+                        height: 30px;
+                        border-radius: 15px;
+                        background: close-touch.has-hover ? Theme.bg-surface-hover : transparent;
+
+                        close-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.cancel(); }
+                        }
+
+                        HorizontalLayout {
+                            alignment: center;
+                            VerticalLayout {
+                                alignment: center;
+                                IconClose {
+                                    width: 15px;
+                                    height: 15px;
+                                    icon-color: Theme.text-secondary;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Toolbar row
+            HorizontalLayout {
+                alignment: space-between;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    Rectangle {
+                        height: 32px;
+                        width: ins-txt.preferred-width + 24px;
+                        border-radius: Theme.radius-sm;
+                        background: ins-touch.has-hover ? Theme.bg-surface-hover : Theme.bg-card-inset;
+                        border-width: 1px;
+                        border-color: Theme.border-control;
+
+                        ins-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.insert-timestamp(); }
+                        }
+
+                        ins-txt := Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: "Insert [mm:ss.xx]";
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Rectangle {
+                        height: 32px;
+                        width: imp-lrc-txt.preferred-width + 24px;
+                        border-radius: Theme.radius-sm;
+                        background: imp-lrc-touch.has-hover ? Theme.bg-surface-hover : Theme.bg-card-inset;
+                        border-width: 1px;
+                        border-color: Theme.border-control;
+
+                        imp-lrc-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.import-lrc(); }
+                        }
+
+                        imp-lrc-txt := Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: "Import .lrc";
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                Text {
+                    text: "Format: [mm:ss.xx] lyric text · UTF-8";
+                    font-size: 11.5px;
+                    color: Theme.text-muted;
+                    vertical-alignment: center;
+                }
+            }
+
+            // Monospaced multi-line editor
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: Theme.radius-md;
+                background: Theme.bg-card-inset;
+                border-width: 1px;
+                border-color: Theme.border-control;
+                clip: true;
+
+                TextEdit {
+                    width: parent.width;
+                    height: parent.height;
+                    text <=> root.editor-text;
+                    font-family: "Consolas";
+                    font-size: 13px;
+                    wrap: word-wrap;
+                    edited(t) => { root.text-changed(t); }
+                }
+            }
+
+            // Errors (block saving)
+            if root.errors.length > 0 : Rectangle {
+                border-radius: Theme.radius-sm;
+                background: Theme.error-bg;
+                border-width: 1px;
+                border-color: Theme.error-border;
+
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 3px;
+
+                    for err in root.errors : Text {
+                        text: err;
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        color: Theme.error-text;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            // Warnings (do NOT block saving)
+            if root.warnings.length > 0 : Rectangle {
+                border-radius: Theme.radius-sm;
+                background: Theme.warn-bg;
+                border-width: 1px;
+                border-color: Theme.warn-border;
+
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 3px;
+
+                    for warn in root.warnings : Text {
+                        text: warn;
+                        font-size: 11.5px;
+                        color: Theme.warn-text;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            // Footer buttons (no "Also download .lrc file" checkbox)
+            HorizontalLayout {
+                alignment: end;
+                spacing: 10px;
+
+                Rectangle {
+                    height: 36px;
+                    width: cancel-txt.preferred-width + 32px;
+                    border-radius: Theme.radius-pill;
+                    background: cancel-touch.has-hover ? Theme.bg-surface-hover : Theme.bg-card-inset;
+                    border-width: 1px;
+                    border-color: Theme.border-control;
+
+                    cancel-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.cancel(); }
+                    }
+
+                    cancel-txt := Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "Cancel";
+                        font-size: 12.5px;
+                        font-weight: 600;
+                        color: Theme.text-primary;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Rectangle {
+                    height: 36px;
+                    width: save-txt.preferred-width + 36px;
+                    border-radius: Theme.radius-pill;
+                    background: root.errors.length > 0
+                        ? Theme.bg-surface
+                        : (save-touch.has-hover ? Theme.accent-hover : Theme.accent);
+
+                    save-touch := TouchArea {
+                        mouse-cursor: root.errors.length > 0 ? default : pointer;
+                        clicked => {
+                            if root.errors.length == 0 {
+                                root.save-and-resync();
+                            }
+                        }
+                    }
+
+                    save-txt := Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "Save & Re-sync";
+                        font-size: 12.5px;
+                        font-weight: 700;
+                        color: root.errors.length > 0 ? Theme.text-muted : Theme.accent-on;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component ImportSongPickerModal inherits Rectangle {
+    in property <[LyricPickerSong]> songs;
+    callback pick-song(int);
+    callback cancel();
+
+    background: Theme.modal-backdrop;
+
+    TouchArea {}
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(560px, parent.width - 48px);
+        height: min(520px, parent.height - 64px);
+        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
+        border-width: 1px;
+        border-color: Theme.border-control;
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                alignment: space-between;
+
+                VerticalLayout {
+                    spacing: 2px;
+
+                    Text {
+                        text: "Select Song for .lrc Import";
+                        font-size: 18px;
+                        font-weight: 800;
+                        color: Theme.text-primary;
+                    }
+
+                    Text {
+                        text: "Pick the target song first, then choose the .lrc file to copy into your lyrics folder.";
+                        font-size: 12px;
+                        color: Theme.text-secondary;
+                        wrap: word-wrap;
+                    }
+                }
+
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    border-radius: 14px;
+                    background: x-touch.has-hover ? Theme.bg-surface-hover : transparent;
+
+                    x-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.cancel(); }
+                    }
+
+                    HorizontalLayout {
+                        alignment: center;
+                        VerticalLayout {
+                            alignment: center;
+                            IconClose {
+                                width: 14px;
+                                height: 14px;
+                                icon-color: Theme.text-secondary;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: Theme.radius-md;
+                background: Theme.bg-card-inset;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+                clip: true;
+
+                ListView {
+                    vertical-stretch: 1;
+
+                    for song in root.songs : Rectangle {
+                        width: parent.width;
+                        height: 48px;
+                        background: s-touch.has-hover ? Theme.bg-surface-hover : transparent;
+
+                        s-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.pick-song(song.index); }
+                        }
+
+                        VerticalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            alignment: center;
+                            spacing: 2px;
+
+                            Text {
+                                text: song.title;
+                                font-size: 12.5px;
+                                font-weight: 600;
+                                color: Theme.text-primary;
+                                overflow: elide;
+                            }
+
+                            Text {
+                                text: song.artist;
+                                font-size: 11px;
+                                color: Theme.text-muted;
+                                overflow: elide;
+                            }
+                        }
+
+                        Rectangle {
+                            x: 14px;
+                            y: parent.height - 1px;
+                            width: max(0px, parent.width - 28px);
+                            height: 1px;
+                            background: Theme.border-subtle;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

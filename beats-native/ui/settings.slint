@@ -1,0 +1,2653 @@
+import { AboutSlint, Palette, ScrollView } from "std-widgets.slint";
+import { Theme } from "tokens.slint";
+import { SidebarLogo } from "logo.slint";
+import {
+    IconFolder, IconRefresh, IconCheck, IconTypeT,
+    IconCopyCheck, IconSearch, IconMoon, IconSun,
+    IconInfo, IconChevronDown, IconTrash,
+} from "icons.slint";
+import { AtmosphereEffect, AtmosphereSettings } from "beats_atmosphere.slint";
+
+export struct SongLyricItem {
+    title: string,
+    artist: string,
+    lrc-name: string,
+}
+
+export struct LyricConflictItem {
+    lrc-name: string,
+    selected-song: string,
+}
+
+export struct DuplicateRowItem {
+    group-label: string,
+    file-name: string,
+    file-size: string,
+    is-keep: bool,
+    show-group-header: bool,
+    show-divider: bool,
+}
+
+component SettingsCard inherits Rectangle {
+    border-radius: Theme.radius-card;
+    background: Theme.bg-card;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+}
+
+component Hairline inherits Rectangle {
+    height: 1px;
+    background: Theme.border-subtle;
+}
+
+component AccentPillButton inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+
+    height: 36px;
+    width: inner.preferred-width;
+    border-radius: 18px;
+    background: touch.has-hover ? Theme.accent-hover : Theme.accent;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    inner := HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 18px;
+        spacing: 7px;
+        alignment: center;
+
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+
+        Text {
+            text: root.label;
+            font-size: 12.5px;
+            font-weight: 700;
+            color: Theme.accent-on;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component OutlinePillButton inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+
+    height: 36px;
+    width: inner.preferred-width;
+    border-radius: 18px;
+    background: touch.has-hover ? Theme.bg-surface-hover : Theme.bg-card;
+    border-width: 1px;
+    border-color: Theme.border-control;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    inner := HorizontalLayout {
+        padding-left: 15px;
+        padding-right: 16px;
+        spacing: 6px;
+        alignment: center;
+
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+
+        Text {
+            text: root.label;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: Theme.text-primary;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component FontTile inherits Rectangle {
+    in property <string> title;
+    in property <string> sample: "The quick brown";
+    in property <string> caption;
+    in property <string> sample-font-family: "";
+    in property <int> sample-weight: 700;
+    in property <length> sample-letter-spacing: 0px;
+    in property <bool> selected: false;
+    callback clicked();
+
+    horizontal-stretch: 1;
+    height: 92px;
+    border-radius: Theme.radius-lg;
+    background: root.selected
+        ? Theme.accent-soft
+        : (touch.has-hover ? Theme.bg-surface-hover : Theme.bg-card-inset);
+    border-width: 1px;
+    border-color: root.selected ? Theme.accent : Theme.border-subtle;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    VerticalLayout {
+        padding-top: 12px;
+        padding-bottom: 12px;
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 5px;
+
+        HorizontalLayout {
+            alignment: space-between;
+
+            Text {
+                text: root.title;
+                font-size: 12px;
+                font-weight: 600;
+                color: Theme.text-primary;
+                vertical-alignment: center;
+            }
+
+            if root.selected : IconCheck {
+                width: 14px;
+                height: 14px;
+                icon-color: Theme.accent;
+            }
+        }
+
+        Text {
+            text: root.sample;
+            font-family: root.sample-font-family;
+            font-size: 16px;
+            font-weight: root.sample-weight;
+            letter-spacing: root.sample-letter-spacing;
+            color: Theme.text-primary;
+            overflow: elide;
+        }
+
+        Text {
+            text: root.caption;
+            font-size: 11px;
+            color: Theme.text-muted;
+            overflow: elide;
+        }
+    }
+}
+
+component SizePresetPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 30px;
+    width: txt.preferred-width + 26px;
+    border-radius: 15px;
+    background: root.active
+        ? Theme.accent-soft
+        : (touch.has-hover ? Theme.bg-surface-hover : Theme.bg-card-inset);
+    border-width: 1px;
+    border-color: root.active ? Theme.accent : Theme.border-control;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    txt := Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.label;
+        font-size: 12px;
+        font-weight: root.active ? 600 : 500;
+        color: root.active ? Theme.accent : Theme.text-primary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component SongLyricRow inherits Rectangle {
+    in property <string> title;
+    in property <string> artist;
+    in property <string> lrc-name;
+    in property <bool> show-divider: true;
+
+    height: 50px;
+    background: transparent;
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+
+            Text {
+                text: root.title;
+                font-size: 12.5px;
+                font-weight: 600;
+                color: Theme.text-primary;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.artist;
+                font-size: 11px;
+                color: Theme.text-muted;
+                overflow: elide;
+            }
+        }
+
+        Text {
+            text: root.lrc-name;
+            font-size: 11.5px;
+            color: Theme.text-secondary;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    if root.show-divider : Hairline {
+        x: 16px;
+        y: parent.height - 1px;
+        width: parent.width - 32px;
+    }
+}
+
+component ShortcutPill inherits Rectangle {
+    in property <string> keys;
+    in property <string> action;
+
+    horizontal-stretch: 1;
+    height: 36px;
+    border-radius: Theme.radius-sm;
+    background: Theme.bg-card-inset;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: space-between;
+
+        Text {
+            text: root.keys;
+            font-size: 12px;
+            font-weight: 700;
+            color: Theme.text-primary;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.action;
+            font-size: 12px;
+            color: Theme.text-muted;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component CodeTag inherits Rectangle {
+    in property <string> label;
+
+    height: 20px;
+    width: txt.preferred-width + 10px;
+    border-radius: 5px;
+    background: Theme.bg-card-inset;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+
+    txt := Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.label;
+        font-size: 11px;
+        font-weight: 600;
+        color: Theme.text-secondary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component ColorSwatch inherits Rectangle {
+    in property <color> swatch-color;
+    in property <bool> selected: false;
+    callback clicked();
+
+    width: 46px;
+    height: 46px;
+    border-radius: 23px;
+    background: transparent;
+    border-width: root.selected ? 2px : 0px;
+    border-color: Theme.accent;
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Rectangle {
+        x: 3px;
+        y: 3px;
+        width: 40px;
+        height: 40px;
+        border-radius: 20px;
+        background: root.swatch-color;
+    }
+}
+
+component SettingsNavItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 36px;
+    border-radius: 8px;
+    background: root.active
+        ? Theme.accent-soft
+        : (nav-touch.has-hover ? Theme.bg-surface-hover : transparent);
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+
+        Text {
+            text: root.label;
+            color: root.active ? Theme.accent : Theme.text-muted;
+            font-size: 13px;
+            font-weight: root.active ? 700 : 500;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    nav-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component SettingsView inherits Rectangle {
+    callback view-animation();
+    callback toggle-theme();
+    callback change-music-folder();
+    callback rescan-music-folder();
+    callback change-lyrics-folder();
+    callback rescan-lyrics-folder();
+    callback find-duplicates();
+    callback request-keep-best();
+    callback lyrics-font-style-changed(int);
+    callback lyrics-font-percent-changed(int);
+    callback match-album-art-changed(bool);
+    callback accent-swatch-selected(int);
+    callback now-playing-bg-changed(int);
+    callback theme-style-changed(int);
+    callback settings-spacing-changed(int);
+    callback atmosphere-changed(AtmosphereSettings);
+
+    // Offline library folder state (persisted in state.json).
+    in property <string> music-folder: "";
+    in property <int> music-count: 0;
+    in property <bool> music-folder-missing: false;
+    in property <int> scanned-files: 0;
+    in property <int> unreadable-count: 0;
+    in property <int> no-tag-count: 0;
+    in property <int> empty-title-count: 0;
+    in property <int> real-cover-count: 0;
+    in property <int> fallback-cover-count: 0;
+    in property <int> cover-error-count: 0;
+    in property <[string]> unreadable-paths;
+    in property <string> lyrics-folder: "";
+    in property <int> lyrics-count: 0;
+    in property <int> lyrics-matched-count: 0;
+    in property <bool> lyrics-folder-missing: false;
+
+    // Duplicate Songs scan results (read-only; never deletes or moves files).
+    in property <bool> duplicates-scanned: false;
+    in property <int> duplicate-group-count: 0;
+    in property <int> duplicate-extra-count: 0;
+    in property <string> duplicate-status-message: "";
+    in property <[DuplicateRowItem]> duplicate-rows;
+
+    // Data properties (default empty until Milestone 3 lyrics matching is bound).
+    in property <bool> has-conflicts: false;
+    in property <[LyricConflictItem]> lyric-conflicts;
+    in property <[SongLyricItem]> songs-with-lyrics;
+
+    // Lyrics font style & size (synced with BeatsWindow and persisted in state.json).
+    // Uses nearest Windows system fonts where styles are not bundled (see report).
+    in-out property <int> lyrics-font-style: 0;
+    in-out property <int> lyrics-font-percent: 145; // 80..=400; default matches screenshot
+
+    // Appearance state (synced with Theme global and persisted in state.json).
+    in-out property <int> theme-style: 0; // 0 = Current, 1 = Album Art
+    in-out property <bool> match-album-art: true;
+    in-out property <int> selected-swatch: 0;
+    in-out property <int> now-playing-bg: 0; // 0 = Blur cover, 1 = Colour gradient
+    in-out property <int> settings-spacing: 24; // 8..=64 px between settings sections
+    in-out property <AtmosphereSettings> atmosphere: {
+        effect: AtmosphereEffect.none,
+        zoom-enabled: true,
+        intensity: 0.75,
+    };
+
+    property <float> font-slider-ratio: max(0.0, min(1.0, (root.lyrics-font-percent - 80.0) / 320.0));
+    property <float> spacing-slider-ratio: max(0.0, min(1.0, (root.settings-spacing - 8.0) / 56.0));
+    property <float> atmosphere-slider-ratio: max(0.0, min(1.0, (root.atmosphere.intensity - 0.2) / 1.3));
+    property <string> preview-font-family:
+        root.lyrics-font-style == 1 ? "Arial"
+        : root.lyrics-font-style == 3 ? "Trebuchet MS"
+        : root.lyrics-font-style == 4 ? "Georgia"
+        : root.lyrics-font-style == 5 ? "Consolas"
+        : "";
+    property <int> preview-font-weight:
+        root.lyrics-font-style == 2 ? 800
+        : root.lyrics-font-style == 3 ? 600
+        : root.lyrics-font-style == 4 ? 600
+        : root.lyrics-font-style == 5 ? 500
+        : 700;
+    property <length> preview-letter-spacing:
+        root.lyrics-font-style == 1 ? -0.2px
+        : root.lyrics-font-style == 2 ? -0.4px
+        : root.lyrics-font-style == 5 ? 0.8px
+        : 0px;
+    property <length> preview-font-size: 19px * (root.lyrics-font-percent / 100.0);
+
+    // Right-side SECTIONS sidebar state
+    in-out property <int> active-nav: 0;
+
+    function jump-to(section-y: length) {
+        scroll.content-y = max(
+            min(0px, scroll.visible-height - scroll.content-height),
+            min(0px, -(section-y - 20px))
+        );
+    }
+
+    background: Theme.bg-window;
+
+    HorizontalLayout {
+        spacing: 0px;
+
+        scroll := ScrollView {
+            horizontal-stretch: 1;
+            content-width: self.visible-width;
+            content-height: settings-content.preferred-height;
+
+            scrolled => {
+                root.active-nav = (-self.content-y + 56px >= sec-about.y) ? 8
+                    : (-self.content-y + 56px >= sec-default.y) ? 7
+                    : (-self.content-y + 56px >= sec-clear.y) ? 6
+                    : (-self.content-y + 56px >= sec-shortcuts.y) ? 5
+                    : (-self.content-y + 56px >= sec-appearance.y) ? 4
+                    : (-self.content-y + 56px >= sec-dupes.y) ? 3
+                    : (-self.content-y + 56px >= sec-songs.y) ? 2
+                    : (-self.content-y + 56px >= sec-font.y) ? 1
+                    : 0;
+            }
+
+            settings-content := VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: scroll.visible-width;
+                height: self.preferred-height;
+                padding-top: 28px;
+                padding-bottom: 36px;
+                padding-left: 28px;
+                padding-right: 28px;
+                spacing: root.settings-spacing * 1px;
+
+        // 1. Page title & subtitle
+        VerticalLayout {
+            spacing: 6px;
+
+            Text {
+                text: "Settings";
+                font-size: Theme.text-page-title;
+                font-weight: 800;
+                color: Theme.text-primary;
+            }
+
+            Text {
+                text: "Manage your offline folders, lyrics font and size, duplicate songs, theme, and shortcuts.";
+                font-size: Theme.text-body;
+                color: Theme.text-secondary;
+                wrap: word-wrap;
+            }
+        }
+
+        // 2. Offline Library Folders
+        sec-folders := VerticalLayout {
+            spacing: 12px;
+
+            Text {
+                text: "Offline Library Folders";
+                font-size: Theme.text-section;
+                font-weight: 700;
+                color: Theme.text-primary;
+            }
+
+            // Music Folder card
+            VerticalLayout {
+                spacing: 6px;
+
+                SettingsCard {
+                    HorizontalLayout {
+                        padding: 20px;
+                        spacing: 16px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+
+                            Text {
+                                text: "Music Folder";
+                                font-size: 14px;
+                                font-weight: 700;
+                                color: Theme.text-primary;
+                            }
+
+                            Text {
+                                text: "Scans mp3, flac, m4a, wav, ogg, and opus files recursively across all subfolders.";
+                                font-size: 12px;
+                                color: Theme.text-secondary;
+                                wrap: word-wrap;
+                            }
+
+                            HorizontalLayout {
+                                padding-top: 4px;
+                                spacing: 4px;
+                                alignment: start;
+
+                                Text {
+                                    text: "Selected:";
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    color: Theme.text-primary;
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: root.music-folder == "" ? "No folder selected" : root.music-folder;
+                                    font-size: 12px;
+                                    font-weight: root.music-folder == "" ? 400 : 700;
+                                    color: root.music-folder == "" ? Theme.text-muted : Theme.text-primary;
+                                    overflow: elide;
+                                }
+                            }
+
+                            if root.music-folder != "" && !root.music-folder-missing : Text {
+                                text: "\{root.music-count} songs found";
+                                font-size: 12px;
+                                color: Theme.text-muted;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: end;
+
+                            VerticalLayout {
+                                alignment: start;
+                                AccentPillButton {
+                                    label: "Change Music Folder";
+                                    clicked => { root.change-music-folder(); }
+                                    IconFolder {
+                                        width: 14px;
+                                        height: 14px;
+                                        icon-color: Theme.accent-on;
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: start;
+                                OutlinePillButton {
+                                    label: "Rescan";
+                                    clicked => { root.rescan-music-folder(); }
+                                    IconRefresh {
+                                        width: 14px;
+                                        height: 14px;
+                                        icon-color: Theme.text-primary;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.music-folder != "" && root.music-folder-missing : Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: Theme.warn-bg;
+                    border-width: 1px;
+                    border-color: Theme.warn-border;
+
+                    HorizontalLayout {
+                        padding-top: 8px;
+                        padding-bottom: 8px;
+                        padding-left: 14px;
+                        padding-right: 14px;
+
+                        Text {
+                            text: "Folder not found. Connect the drive or choose a new folder.";
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: Theme.warn-text;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                if root.music-folder != "" && !root.music-folder-missing && (root.unreadable-count > 0 || root.no-tag-count > 0 || root.empty-title-count > 0 || root.cover-error-count > 0 || root.real-cover-count > 0 || root.fallback-cover-count > 0) : Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: Theme.warn-bg;
+                    border-width: 1px;
+                    border-color: Theme.warn-border;
+
+                    VerticalLayout {
+                        padding-top: 8px;
+                        padding-bottom: 8px;
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: 4px;
+
+                        Text {
+                            text: "Scan diagnostics: \{root.scanned-files} scanned · \{root.music-count} readable · \{root.unreadable-count} open/read errors · \{root.no-tag-count} no tag · \{root.empty-title-count} empty title · \{root.real-cover-count} real covers · \{root.fallback-cover-count} fallback · \{root.cover-error-count} cover errors";
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: Theme.warn-text;
+                            wrap: word-wrap;
+                        }
+
+                        if root.unreadable-count > 0 : Text {
+                            text: root.unreadable-count == 1
+                                ? "1 unreadable file skipped:"
+                                : "\{root.unreadable-count} unreadable files skipped (showing up to 10):";
+                            font-size: 11.5px;
+                            font-weight: 600;
+                            color: Theme.warn-text;
+                            wrap: word-wrap;
+                        }
+
+                        for bad-path in root.unreadable-paths : Text {
+                            text: bad-path;
+                            font-size: 11px;
+                            color: Theme.warn-text;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+
+            // Lyrics Folder card
+            VerticalLayout {
+                spacing: 6px;
+
+                SettingsCard {
+                    HorizontalLayout {
+                        padding: 20px;
+                        spacing: 16px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+
+                            Text {
+                                text: "Lyrics Folder (.lrc)";
+                                font-size: 14px;
+                                font-weight: 700;
+                                color: Theme.text-primary;
+                            }
+
+                            Text {
+                                text: "Matches by file name first, then by artist and title tags. Edited lyrics save back to this folder.";
+                                font-size: 12px;
+                                color: Theme.text-secondary;
+                                wrap: word-wrap;
+                            }
+
+                            HorizontalLayout {
+                                padding-top: 4px;
+                                spacing: 4px;
+                                alignment: start;
+
+                                Text {
+                                    text: "Selected:";
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    color: Theme.text-primary;
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: root.lyrics-folder == "" ? "No folder selected" : root.lyrics-folder;
+                                    font-size: 12px;
+                                    font-weight: root.lyrics-folder == "" ? 400 : 700;
+                                    color: root.lyrics-folder == "" ? Theme.text-muted : Theme.text-primary;
+                                    overflow: elide;
+                                }
+                            }
+
+                            if root.lyrics-folder != "" && !root.lyrics-folder-missing : Text {
+                                text: "\{root.lyrics-count} lyrics files found, \{root.lyrics-matched-count} songs matched";
+                                font-size: 12px;
+                                color: Theme.text-muted;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: end;
+
+                            VerticalLayout {
+                                alignment: start;
+                                AccentPillButton {
+                                    label: "Change Lyrics Folder";
+                                    clicked => { root.change-lyrics-folder(); }
+                                    IconFolder {
+                                        width: 14px;
+                                        height: 14px;
+                                        icon-color: Theme.accent-on;
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: start;
+                                OutlinePillButton {
+                                    label: "Rescan";
+                                    clicked => { root.rescan-lyrics-folder(); }
+                                    IconRefresh {
+                                        width: 14px;
+                                        height: 14px;
+                                        icon-color: Theme.text-primary;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.lyrics-folder != "" && root.lyrics-folder-missing : Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: Theme.warn-bg;
+                    border-width: 1px;
+                    border-color: Theme.warn-border;
+
+                    HorizontalLayout {
+                        padding-top: 8px;
+                        padding-bottom: 8px;
+                        padding-left: 14px;
+                        padding-right: 14px;
+
+                        Text {
+                            text: "Folder not found. Connect the drive or choose a new folder.";
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: Theme.warn-text;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Lyrics Font & Size
+        sec-font := VerticalLayout {
+            spacing: 12px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+                    IconTypeT {
+                        width: 16px;
+                        height: 16px;
+                        icon-color: Theme.accent;
+                    }
+                }
+
+                Text {
+                    text: "Lyrics Font & Size";
+                    font-size: Theme.text-section;
+                    font-weight: 700;
+                    color: Theme.text-primary;
+                    vertical-alignment: center;
+                }
+            }
+
+            SettingsCard {
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 16px;
+
+                    // Font Style header + 6 tiles
+                    VerticalLayout {
+                        spacing: 12px;
+
+                        VerticalLayout {
+                            spacing: 3px;
+
+                            Text {
+                                text: "Font Style";
+                                font-size: 14px;
+                                font-weight: 700;
+                                color: Theme.text-primary;
+                            }
+
+                            Text {
+                                text: "Offline system fonts styled for crisp, readable synced lyrics. Saved automatically.";
+                                font-size: 12px;
+                                color: Theme.text-secondary;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 12px;
+
+                            FontTile {
+                                title: "Default Sans";
+                                caption: "Clean UI sans-serif";
+                                sample-font-family: "";
+                                sample-weight: 700;
+                                selected: root.lyrics-font-style == 0;
+                                clicked => {
+                                    root.lyrics-font-style = 0;
+                                    root.lyrics-font-style-changed(0);
+                                }
+                            }
+                            FontTile {
+                                title: "Helvetica Bold";
+                                caption: "Crisp neo-grotesk style";
+                                sample-font-family: "Arial";
+                                sample-weight: 700;
+                                sample-letter-spacing: -0.2px;
+                                selected: root.lyrics-font-style == 1;
+                                clicked => {
+                                    root.lyrics-font-style = 1;
+                                    root.lyrics-font-style-changed(1);
+                                }
+                            }
+                            FontTile {
+                                title: "Modern Grotesk";
+                                caption: "Tight display bold for lyrics";
+                                sample-font-family: "";
+                                sample-weight: 800;
+                                sample-letter-spacing: -0.4px;
+                                selected: root.lyrics-font-style == 2;
+                                clicked => {
+                                    root.lyrics-font-style = 2;
+                                    root.lyrics-font-style-changed(2);
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 12px;
+
+                            FontTile {
+                                title: "Soft Rounded";
+                                caption: "Friendly rounded letterforms";
+                                sample-font-family: "Trebuchet MS";
+                                sample-weight: 600;
+                                selected: root.lyrics-font-style == 3;
+                                clicked => {
+                                    root.lyrics-font-style = 3;
+                                    root.lyrics-font-style-changed(3);
+                                }
+                            }
+                            FontTile {
+                                title: "Editorial Serif";
+                                caption: "Classic expressive serif";
+                                sample-font-family: "Georgia";
+                                sample-weight: 600;
+                                selected: root.lyrics-font-style == 4;
+                                clicked => {
+                                    root.lyrics-font-style = 4;
+                                    root.lyrics-font-style-changed(4);
+                                }
+                            }
+                            FontTile {
+                                title: "Typewriter Mono";
+                                caption: "Balanced fixed-width lines";
+                                sample-font-family: "Consolas";
+                                sample-weight: 500;
+                                sample-letter-spacing: 0.8px;
+                                selected: root.lyrics-font-style == 5;
+                                clicked => {
+                                    root.lyrics-font-style = 5;
+                                    root.lyrics-font-style-changed(5);
+                                }
+                            }
+                        }
+                    }
+
+                    Hairline {}
+
+                    // Font Size controls + Live Preview
+                    VerticalLayout {
+                        spacing: 12px;
+
+                        HorizontalLayout {
+                            alignment: space-between;
+
+                            VerticalLayout {
+                                spacing: 3px;
+
+                                Text {
+                                    text: "Font Size";
+                                    font-size: 14px;
+                                    font-weight: 700;
+                                    color: Theme.text-primary;
+                                }
+
+                                Text {
+                                    text: "Pick a preset or slide smoothly to adjust synced lyrics size across all views.";
+                                    font-size: 12px;
+                                    color: Theme.text-secondary;
+                                    wrap: word-wrap;
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    height: 28px;
+                                    width: pct-txt.preferred-width + 20px;
+                                    border-radius: 8px;
+                                    background: Theme.bg-card-inset;
+
+                                    pct-txt := Text {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        text: "\{root.lyrics-font-percent}%";
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        color: Theme.text-primary;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+
+                        // Preset pills
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            SizePresetPill {
+                                label: "Small";
+                                active: root.lyrics-font-percent == 100;
+                                clicked => {
+                                    root.lyrics-font-percent = 100;
+                                    root.lyrics-font-percent-changed(100);
+                                }
+                            }
+                            SizePresetPill {
+                                label: "Medium";
+                                active: root.lyrics-font-percent == 120;
+                                clicked => {
+                                    root.lyrics-font-percent = 120;
+                                    root.lyrics-font-percent-changed(120);
+                                }
+                            }
+                            SizePresetPill {
+                                label: "Large";
+                                active: root.lyrics-font-percent == 135;
+                                clicked => {
+                                    root.lyrics-font-percent = 135;
+                                    root.lyrics-font-percent-changed(135);
+                                }
+                            }
+                            SizePresetPill {
+                                label: "Extra Large";
+                                active: root.lyrics-font-percent == 145;
+                                clicked => {
+                                    root.lyrics-font-percent = 145;
+                                    root.lyrics-font-percent-changed(145);
+                                }
+                            }
+                        }
+
+                        // Slider from A to A
+                        HorizontalLayout {
+                            spacing: 12px;
+
+                            Text {
+                                text: "A";
+                                font-size: 12px;
+                                font-weight: 600;
+                                color: Theme.text-muted;
+                                vertical-alignment: center;
+                            }
+
+                            slider-area := Rectangle {
+                                horizontal-stretch: 1;
+                                height: 22px;
+                                background: transparent;
+
+                                Rectangle {
+                                    x: 0px;
+                                    y: (parent.height - 4px) / 2;
+                                    width: parent.width;
+                                    height: 4px;
+                                    border-radius: 2px;
+                                    background: Theme.slider-track;
+                                }
+
+                                Rectangle {
+                                    x: 0px;
+                                    y: (parent.height - 4px) / 2;
+                                    width: parent.width * root.font-slider-ratio;
+                                    height: 4px;
+                                    border-radius: 2px;
+                                    background: Theme.accent;
+                                }
+
+                                Rectangle {
+                                    x: (parent.width - 12px) * root.font-slider-ratio;
+                                    y: (parent.height - 12px) / 2;
+                                    width: 12px;
+                                    height: 12px;
+                                    border-radius: 6px;
+                                    background: Theme.vol-thumb;
+                                }
+
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    pointer-event(ev) => {
+                                        if (parent.width > 0px && (ev.kind == PointerEventKind.down || ev.kind == PointerEventKind.up || (self.pressed && ev.kind == PointerEventKind.move))) {
+                                            root.lyrics-font-percent = max(80, min(400, round(80.0 + max(0.0, min(1.0, self.mouse-x / parent.width)) * 320.0)));
+                                            if (ev.kind == PointerEventKind.down || ev.kind == PointerEventKind.up) {
+                                                root.lyrics-font-percent-changed(root.lyrics-font-percent);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "A";
+                                font-size: 18px;
+                                font-weight: 700;
+                                color: Theme.text-primary;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        // Live Preview box
+                        Rectangle {
+                            border-radius: Theme.radius-lg;
+                            background: Theme.bg-card-inset;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+                            clip: true;
+
+                            VerticalLayout {
+                                padding: 18px;
+                                spacing: 8px;
+
+                                Text {
+                                    text: "Live Preview";
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    color: Theme.text-muted;
+                                }
+
+                                Text {
+                                    text: "She's from Texas, I";
+                                    font-family: root.preview-font-family;
+                                    font-size: root.preview-font-size;
+                                    font-weight: root.preview-font-weight;
+                                    letter-spacing: root.preview-letter-spacing;
+                                    color: Theme.text-primary;
+                                    wrap: word-wrap;
+                                }
+
+                                Text {
+                                    text: "can tell by the way";
+                                    font-family: root.preview-font-family;
+                                    font-size: root.preview-font-size;
+                                    font-weight: root.preview-font-weight;
+                                    letter-spacing: root.preview-letter-spacing;
+                                    color: Theme.text-muted;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Lyrics Name Conflicts (shown only when has-conflicts is true)
+        if root.has-conflicts : VerticalLayout {
+            spacing: 12px;
+
+            Text {
+                text: "Lyrics Name Conflicts";
+                font-size: Theme.text-section;
+                font-weight: 700;
+                color: Theme.warn-heading;
+            }
+
+            Rectangle {
+                border-radius: Theme.radius-card;
+                background: Theme.warn-bg;
+                border-width: 1px;
+                border-color: Theme.warn-border;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 12px;
+
+                    Text {
+                        text: "Multiple songs in different subfolders share the same base name. Pick which song should receive each .lrc file:";
+                        font-size: 12.5px;
+                        font-weight: 600;
+                        color: Theme.warn-text;
+                        wrap: word-wrap;
+                    }
+
+                    for conflict in root.lyric-conflicts : Rectangle {
+                        border-radius: Theme.radius-lg;
+                        background: Theme.bg-card;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 10px;
+
+                            Text {
+                                text: conflict.lrc-name;
+                                font-size: 12.5px;
+                                font-weight: 700;
+                                color: Theme.text-primary;
+                            }
+
+                            Rectangle {
+                                height: 38px;
+                                border-radius: Theme.radius-sm;
+                                background: Theme.bg-card-inset;
+                                border-width: 1px;
+                                border-color: Theme.border-control;
+
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    spacing: 8px;
+
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: conflict.selected-song;
+                                        font-size: 12px;
+                                        color: Theme.text-primary;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        IconChevronDown {
+                                            width: 15px;
+                                            height: 15px;
+                                            icon-color: Theme.text-secondary;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Songs with Lyrics (empty until real data is bound)
+        sec-songs := VerticalLayout {
+            spacing: 12px;
+
+            Text {
+                text: "Songs with Lyrics";
+                font-size: Theme.text-section;
+                font-weight: 700;
+                color: Theme.text-primary;
+            }
+
+            SettingsCard {
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 12px;
+
+                    Text {
+                        text: "\{root.songs-with-lyrics.length} songs linked to an .lrc file";
+                        font-size: 12px;
+                        color: Theme.text-muted;
+                    }
+
+                    Rectangle {
+                        height: root.songs-with-lyrics.length == 0 ? 72px : 230px;
+                        border-radius: Theme.radius-lg;
+                        background: Theme.bg-card-inset;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        clip: true;
+
+                        if root.songs-with-lyrics.length == 0 : Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: "No songs linked to an .lrc file yet.";
+                            font-size: 12px;
+                            color: Theme.text-muted;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        if root.songs-with-lyrics.length > 0 : Flickable {
+                            width: parent.width;
+                            height: parent.height;
+                            content-width: self.width;
+                            content-height: lyrics-list.preferred-height;
+
+                            lyrics-list := VerticalLayout {
+                                for item[idx] in root.songs-with-lyrics : SongLyricRow {
+                                    title: item.title;
+                                    artist: item.artist;
+                                    lrc-name: item.lrc-name;
+                                    show-divider: idx + 1 < root.songs-with-lyrics.length;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 6. Duplicate Songs
+        sec-dupes := VerticalLayout {
+            spacing: 12px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+                    IconCopyCheck {
+                        width: 16px;
+                        height: 16px;
+                        icon-color: Theme.accent;
+                    }
+                }
+
+                Text {
+                    text: "Duplicate Songs";
+                    font-size: Theme.text-section;
+                    font-weight: 700;
+                    color: Theme.text-primary;
+                    vertical-alignment: center;
+                }
+            }
+
+            SettingsCard {
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 14px;
+
+                    HorizontalLayout {
+                        spacing: 16px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 6px;
+
+                            Text {
+                                text: "Find Duplicate Copies & Keep Best";
+                                font-size: 14px;
+                                font-weight: 700;
+                                color: Theme.text-primary;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 4px;
+                                alignment: start;
+
+                                Text {
+                                    text: "Matches songs with the same name ending in copy tags like";
+                                    font-size: 12px;
+                                    color: Theme.text-secondary;
+                                    vertical-alignment: center;
+                                }
+                                CodeTag { label: "(1)"; }
+                                Text {
+                                    text: ",";
+                                    font-size: 12px;
+                                    color: Theme.text-secondary;
+                                    vertical-alignment: center;
+                                }
+                                CodeTag { label: "(2)"; }
+                                Text {
+                                    text: ", or";
+                                    font-size: 12px;
+                                    color: Theme.text-secondary;
+                                    vertical-alignment: center;
+                                }
+                                CodeTag { label: "copy"; }
+                                Text {
+                                    text: ". Keeps the song with the larger file size.";
+                                    font-size: 12px;
+                                    color: Theme.text-secondary;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: end;
+
+                                if root.duplicate-extra-count > 0 : Rectangle {
+                                    height: 36px;
+                                    width: keep-best-row.preferred-width;
+                                    border-radius: 18px;
+                                    background: keep-best-touch.has-hover ? Theme.danger-hover : Theme.danger-bg;
+
+                                    keep-best-touch := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.request-keep-best(); }
+                                    }
+
+                                    keep-best-row := HorizontalLayout {
+                                        padding-left: 14px;
+                                        padding-right: 16px;
+                                        spacing: 6px;
+                                        alignment: center;
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            IconTrash {
+                                                width: 14px;
+                                                height: 14px;
+                                                icon-color: Theme.danger-text;
+                                            }
+                                        }
+
+                                        Text {
+                                            text: "Keep Best Ones";
+                                            font-size: 12.5px;
+                                            font-weight: 700;
+                                            color: Theme.danger-text;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+
+                                AccentPillButton {
+                                    label: "Find Duplicates";
+                                    clicked => { root.find-duplicates(); }
+                                    IconSearch {
+                                        glass: false;
+                                        width: 14px;
+                                        height: 14px;
+                                        icon-color: Theme.accent-on;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if root.duplicates-scanned : VerticalLayout {
+                        spacing: 10px;
+
+                        Hairline {}
+
+                        Text {
+                            text: root.duplicate-status-message != ""
+                                ? root.duplicate-status-message
+                                : root.duplicate-group-count == 0
+                                    ? "No duplicate songs found."
+                                    : "\{root.duplicate-group-count} duplicate group(s) found (\{root.duplicate-extra-count} extra). No files were deleted.";
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: root.duplicate-group-count == 0 ? Theme.text-muted : Theme.text-primary;
+                            wrap: word-wrap;
+                        }
+
+                        if root.duplicate-rows.length > 0 : Rectangle {
+                            height: min(260px, dup-list.preferred-height);
+                            border-radius: Theme.radius-lg;
+                            background: Theme.bg-card-inset;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+                            clip: true;
+
+                            Flickable {
+                                width: parent.width;
+                                height: parent.height;
+                                content-width: self.width;
+                                content-height: dup-list.preferred-height;
+
+                                dup-list := VerticalLayout {
+                                    for row in root.duplicate-rows : VerticalLayout {
+                                        if row.show-group-header : Rectangle {
+                                            height: 28px;
+                                            background: Theme.bg-surface;
+
+                                            HorizontalLayout {
+                                                padding-left: 14px;
+                                                padding-right: 14px;
+
+                                                Text {
+                                                    text: row.group-label;
+                                                    font-size: 11.5px;
+                                                    font-weight: 700;
+                                                    color: Theme.text-secondary;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            height: 40px;
+                                            background: transparent;
+
+                                            HorizontalLayout {
+                                                padding-left: 14px;
+                                                padding-right: 14px;
+                                                spacing: 12px;
+
+                                                Text {
+                                                    horizontal-stretch: 1;
+                                                    text: row.file-name;
+                                                    font-size: 12px;
+                                                    font-weight: row.is-keep ? 600 : 400;
+                                                    color: Theme.text-primary;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+
+                                                Text {
+                                                    text: row.file-size;
+                                                    font-size: 11.5px;
+                                                    color: Theme.text-muted;
+                                                    vertical-alignment: center;
+                                                }
+
+                                                VerticalLayout {
+                                                    alignment: center;
+
+                                                    Rectangle {
+                                                        height: 22px;
+                                                        width: badge-txt.preferred-width + 14px;
+                                                        border-radius: 6px;
+                                                        background: row.is-keep ? Theme.accent-soft : Theme.bg-surface;
+
+                                                        badge-txt := Text {
+                                                            width: parent.width;
+                                                            height: parent.height;
+                                                            text: row.is-keep ? "Keep" : "Extra";
+                                                            font-size: 11px;
+                                                            font-weight: 700;
+                                                            color: row.is-keep ? Theme.accent : Theme.text-secondary;
+                                                            horizontal-alignment: center;
+                                                            vertical-alignment: center;
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            if row.show-divider : Rectangle {
+                                                x: 14px;
+                                                y: parent.height - 1px;
+                                                width: parent.width - 28px;
+                                                height: 1px;
+                                                background: Theme.border-subtle;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 7. Appearance (matches attached dark screenshot verbatim)
+        sec-appearance := VerticalLayout {
+            spacing: 12px;
+
+            Text {
+                text: "Appearance";
+                font-size: Theme.text-section;
+                font-weight: 700;
+                color: Theme.text-primary;
+            }
+
+            SettingsCard {
+                VerticalLayout {
+                    // Row 1: Theme (Dark / Light segmented toggle)
+                    HorizontalLayout {
+                        padding: 20px;
+                        spacing: 16px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 3px;
+
+                            Text {
+                                text: "Theme";
+                                font-size: 14px;
+                                font-weight: 700;
+                                color: Theme.text-primary;
+                            }
+
+                            Text {
+                                text: "Switch between dark and light themes. Saved automatically.";
+                                font-size: 12px;
+                                color: Theme.text-secondary;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Rectangle {
+                                height: 38px;
+                                width: theme-seg.preferred-width;
+                                border-radius: 10px;
+                                background: Theme.bg-segment;
+
+                                theme-seg := HorizontalLayout {
+                                    padding: 4px;
+                                    spacing: 2px;
+
+                                    // Dark option
+                                    Rectangle {
+                                        height: 30px;
+                                        width: dark-opt.preferred-width;
+                                        border-radius: 7px;
+                                        background: Theme.dark-mode ? Theme.bg-segment-on : transparent;
+
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                if (!Theme.dark-mode) {
+                                                    Theme.dark-mode = true;
+                                                    root.toggle-theme();
+                                                }
+                                            }
+                                        }
+
+                                        dark-opt := HorizontalLayout {
+                                            padding-left: 12px;
+                                            padding-right: 12px;
+                                            spacing: 6px;
+                                            alignment: center;
+
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconMoon {
+                                                    width: 14px;
+                                                    height: 14px;
+                                                    icon-color: Theme.dark-mode ? Theme.text-primary : Theme.text-secondary;
+                                                }
+                                            }
+
+                                            Text {
+                                                text: "Dark";
+                                                font-size: 12.5px;
+                                                font-weight: Theme.dark-mode ? 700 : 500;
+                                                color: Theme.dark-mode ? Theme.text-primary : Theme.text-secondary;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+
+                                    // Light option
+                                    Rectangle {
+                                        height: 30px;
+                                        width: light-opt.preferred-width;
+                                        border-radius: 7px;
+                                        background: !Theme.dark-mode ? Theme.bg-segment-on : transparent;
+
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                if (Theme.dark-mode) {
+                                                    Theme.dark-mode = false;
+                                                    root.toggle-theme();
+                                                }
+                                            }
+                                        }
+
+                                        light-opt := HorizontalLayout {
+                                            padding-left: 12px;
+                                            padding-right: 12px;
+                                            spacing: 6px;
+                                            alignment: center;
+
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconSun {
+                                                    width: 14px;
+                                                    height: 14px;
+                                                    icon-color: !Theme.dark-mode ? Theme.text-primary : Theme.text-secondary;
+                                                }
+                                            }
+
+                                            Text {
+                                                text: "Light";
+                                                font-size: 12.5px;
+                                                font-weight: !Theme.dark-mode ? 700 : 500;
+                                                color: !Theme.dark-mode ? Theme.text-primary : Theme.text-secondary;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        Hairline {}
+                    }
+
+                    // Row 2: Theme Style (Current / Album Art)
+                    HorizontalLayout {
+                        padding: 20px;
+                        spacing: 16px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 3px;
+
+                            Text {
+                                text: "Theme Style";
+                                font-size: 14px;
+                                font-weight: 700;
+                                color: Theme.text-primary;
+                            }
+
+                            Text {
+                                text: root.theme-style == 1
+                                    ? "Entire UI follows the active album art or selected accent color."
+                                    : "Keep the Current neutral theme.";
+                                font-size: 12px;
+                                color: Theme.text-secondary;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Rectangle {
+                                height: 38px;
+                                width: style-seg.preferred-width;
+                                border-radius: 10px;
+                                background: Theme.bg-segment;
+
+                                style-seg := HorizontalLayout {
+                                    padding: 4px;
+                                    spacing: 4px;
+
+                                    Rectangle {
+                                        height: 30px;
+                                        width: cur-opt.preferred-width;
+                                        border-radius: 7px;
+                                        background: root.theme-style == 0 ? Theme.bg-segment-on : transparent;
+
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                if root.theme-style != 0 {
+                                                    root.theme-style = 0;
+                                                    Theme.theme-style-album-art = false;
+                                                    root.theme-style-changed(0);
+                                                }
+                                            }
+                                        }
+
+                                        cur-opt := HorizontalLayout {
+                                            padding-left: 14px;
+                                            padding-right: 14px;
+                                            alignment: center;
+
+                                            Text {
+                                                text: "Current";
+                                                font-size: 12.5px;
+                                                font-weight: root.theme-style == 0 ? 700 : 500;
+                                                color: root.theme-style == 0 ? Theme.text-primary : Theme.text-secondary;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        height: 30px;
+                                        width: art-opt.preferred-width;
+                                        border-radius: 7px;
+                                        background: root.theme-style == 1 ? Theme.bg-segment-on : transparent;
+
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                if root.theme-style != 1 {
+                                                    root.theme-style = 1;
+                                                    Theme.theme-style-album-art = true;
+                                                    root.theme-style-changed(1);
+                                                }
+                                            }
+                                        }
+
+                                        art-opt := HorizontalLayout {
+                                            padding-left: 14px;
+                                            padding-right: 14px;
+                                            alignment: center;
+
+                                            Text {
+                                                text: "Album Art";
+                                                font-size: 12.5px;
+                                                font-weight: root.theme-style == 1 ? 700 : 500;
+                                                color: root.theme-style == 1 ? Theme.accent : Theme.text-secondary;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        Hairline {}
+                    }
+
+                    // Row 2b: Now Playing background (Blur cover / Colour gradient)
+                    HorizontalLayout {
+                        padding: 20px;
+                        spacing: 16px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 3px;
+
+                            Text {
+                                text: "Now Playing background";
+                                font-size: 14px;
+                                font-weight: 700;
+                                color: Theme.text-primary;
+                            }
+
+                            Text {
+                                text: "Blur the current album cover or use a two-stop dominant colour gradient.";
+                                font-size: 12px;
+                                color: Theme.text-secondary;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Rectangle {
+                                height: 38px;
+                                width: npbg-seg.preferred-width;
+                                border-radius: 10px;
+                                background: Theme.bg-segment;
+
+                                npbg-seg := HorizontalLayout {
+                                    padding: 4px;
+                                    spacing: 4px;
+
+                                    Rectangle {
+                                        height: 30px;
+                                        width: blur-opt.preferred-width;
+                                        border-radius: 7px;
+                                        background: root.now-playing-bg == 0 ? Theme.bg-segment-on : transparent;
+
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                if root.now-playing-bg != 0 {
+                                                    root.now-playing-bg = 0;
+                                                    root.now-playing-bg-changed(0);
+                                                }
+                                            }
+                                        }
+
+                                        blur-opt := HorizontalLayout {
+                                            padding-left: 12px;
+                                            padding-right: 12px;
+                                            alignment: center;
+
+                                            Text {
+                                                text: "Blur cover";
+                                                font-size: 12.5px;
+                                                font-weight: root.now-playing-bg == 0 ? 700 : 500;
+                                                color: root.now-playing-bg == 0 ? Theme.text-primary : Theme.text-secondary;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        height: 30px;
+                                        width: grad-opt.preferred-width;
+                                        border-radius: 7px;
+                                        background: root.now-playing-bg == 1 ? Theme.bg-segment-on : transparent;
+
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                if root.now-playing-bg != 1 {
+                                                    root.now-playing-bg = 1;
+                                                    root.now-playing-bg-changed(1);
+                                                }
+                                            }
+                                        }
+
+                                        grad-opt := HorizontalLayout {
+                                            padding-left: 12px;
+                                            padding-right: 12px;
+                                            alignment: center;
+
+                                            Text {
+                                                text: "Colour gradient";
+                                                font-size: 12.5px;
+                                                font-weight: root.now-playing-bg == 1 ? 700 : 500;
+                                                color: root.now-playing-bg == 1 ? Theme.text-primary : Theme.text-secondary;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        Hairline {}
+                    }
+
+                    // Row 3: Accent Colour + Match Album Art toggle + 6 colour circles
+                    VerticalLayout {
+                        padding: 20px;
+                        spacing: 16px;
+
+                        HorizontalLayout {
+                            spacing: 16px;
+                            alignment: space-between;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 3px;
+
+                                Text {
+                                    text: "Accent Colour";
+                                    font-size: 14px;
+                                    font-weight: 700;
+                                    color: Theme.text-primary;
+                                }
+
+                                Text {
+                                    text: "Pick a fixed color or match the currently playing album art.";
+                                    font-size: 12px;
+                                    color: Theme.text-secondary;
+                                    wrap: word-wrap;
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+
+                                Rectangle {
+                                    height: 36px;
+                                    width: match-txt.preferred-width + 32px;
+                                    border-radius: 18px;
+                                    background: root.match-album-art ? Theme.accent-soft : transparent;
+                                    border-width: 1px;
+                                    border-color: root.match-album-art ? Theme.accent : Theme.border-control;
+
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.match-album-art = !root.match-album-art;
+                                            root.match-album-art-changed(root.match-album-art);
+                                        }
+                                    }
+
+                                    match-txt := Text {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        text: "Match Album Art";
+                                        font-size: 12.5px;
+                                        font-weight: 700;
+                                        color: root.match-album-art ? Theme.accent : Theme.text-secondary;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+
+                        // 6 colour circles in exact requested order
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+
+                            ColorSwatch {
+                                swatch-color: Theme.swatch-red;
+                                selected: !root.match-album-art && root.selected-swatch == 0;
+                                clicked => {
+                                    root.match-album-art = false;
+                                    root.selected-swatch = 0;
+                                    root.accent-swatch-selected(0);
+                                }
+                            }
+                            ColorSwatch {
+                                swatch-color: Theme.swatch-indigo;
+                                selected: !root.match-album-art && root.selected-swatch == 1;
+                                clicked => {
+                                    root.match-album-art = false;
+                                    root.selected-swatch = 1;
+                                    root.accent-swatch-selected(1);
+                                }
+                            }
+                            ColorSwatch {
+                                swatch-color: Theme.swatch-green;
+                                selected: !root.match-album-art && root.selected-swatch == 2;
+                                clicked => {
+                                    root.match-album-art = false;
+                                    root.selected-swatch = 2;
+                                    root.accent-swatch-selected(2);
+                                }
+                            }
+                            ColorSwatch {
+                                swatch-color: Theme.swatch-cyan;
+                                selected: !root.match-album-art && root.selected-swatch == 3;
+                                clicked => {
+                                    root.match-album-art = false;
+                                    root.selected-swatch = 3;
+                                    root.accent-swatch-selected(3);
+                                }
+                            }
+                            ColorSwatch {
+                                swatch-color: Theme.swatch-amber;
+                                selected: !root.match-album-art && root.selected-swatch == 4;
+                                clicked => {
+                                    root.match-album-art = false;
+                                    root.selected-swatch = 4;
+                                    root.accent-swatch-selected(4);
+                                }
+                            }
+                            ColorSwatch {
+                                swatch-color: Theme.swatch-pink;
+                                selected: !root.match-album-art && root.selected-swatch == 5;
+                                clicked => {
+                                    root.match-album-art = false;
+                                    root.selected-swatch = 5;
+                                    root.accent-swatch-selected(5);
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        Hairline {}
+                    }
+
+                    // Row 4: Settings Spacing (8..=64 px between settings sections)
+                    VerticalLayout {
+                        padding: 20px;
+                        spacing: 14px;
+
+                        HorizontalLayout {
+                            spacing: 16px;
+                            alignment: space-between;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 3px;
+
+                                Text {
+                                    text: "Settings Spacing";
+                                    font-size: 14px;
+                                    font-weight: 700;
+                                    color: Theme.text-primary;
+                                }
+
+                                Text {
+                                    text: "Adjust the vertical space between sections on this Settings page.";
+                                    font-size: 12px;
+                                    color: Theme.text-secondary;
+                                    wrap: word-wrap;
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+
+                                Rectangle {
+                                    height: 28px;
+                                    width: spacing-badge.preferred-width + 20px;
+                                    border-radius: 8px;
+                                    background: Theme.bg-card-inset;
+                                    border-width: 1px;
+                                    border-color: Theme.border-subtle;
+
+                                    spacing-badge := Text {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        text: "\{root.settings-spacing} px";
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        color: Theme.accent;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            SizePresetPill {
+                                label: "Compact";
+                                active: root.settings-spacing == 12;
+                                clicked => {
+                                    root.settings-spacing = 12;
+                                    root.settings-spacing-changed(12);
+                                }
+                            }
+                            SizePresetPill {
+                                label: "Default";
+                                active: root.settings-spacing == 24;
+                                clicked => {
+                                    root.settings-spacing = 24;
+                                    root.settings-spacing-changed(24);
+                                }
+                            }
+                            SizePresetPill {
+                                label: "Relaxed";
+                                active: root.settings-spacing == 36;
+                                clicked => {
+                                    root.settings-spacing = 36;
+                                    root.settings-spacing-changed(36);
+                                }
+                            }
+                            SizePresetPill {
+                                label: "Wide";
+                                active: root.settings-spacing == 48;
+                                clicked => {
+                                    root.settings-spacing = 48;
+                                    root.settings-spacing-changed(48);
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 12px;
+
+                            Text {
+                                text: "8px";
+                                font-size: 11px;
+                                font-weight: 600;
+                                color: Theme.text-muted;
+                                vertical-alignment: center;
+                            }
+
+                            spacing-slider := Rectangle {
+                                horizontal-stretch: 1;
+                                height: 22px;
+                                background: transparent;
+
+                                Rectangle {
+                                    x: 0px;
+                                    y: (parent.height - 4px) / 2;
+                                    width: parent.width;
+                                    height: 4px;
+                                    border-radius: 2px;
+                                    background: Theme.slider-track;
+                                }
+
+                                Rectangle {
+                                    x: 0px;
+                                    y: (parent.height - 4px) / 2;
+                                    width: parent.width * root.spacing-slider-ratio;
+                                    height: 4px;
+                                    border-radius: 2px;
+                                    background: Theme.accent;
+                                }
+
+                                Rectangle {
+                                    x: (parent.width - 12px) * root.spacing-slider-ratio;
+                                    y: (parent.height - 12px) / 2;
+                                    width: 12px;
+                                    height: 12px;
+                                    border-radius: 6px;
+                                    background: Theme.vol-thumb;
+                                }
+
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    pointer-event(ev) => {
+                                        if (parent.width > 0px && (ev.kind == PointerEventKind.down || ev.kind == PointerEventKind.up || (self.pressed && ev.kind == PointerEventKind.move))) {
+                                            root.settings-spacing = max(8, min(64, round(8.0 + max(0.0, min(1.0, self.mouse-x / parent.width)) * 56.0)));
+                                            if (ev.kind == PointerEventKind.down || ev.kind == PointerEventKind.up) {
+                                                root.settings-spacing-changed(root.settings-spacing);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "64px";
+                                font-size: 11px;
+                                font-weight: 600;
+                                color: Theme.text-muted;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingsCard {
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 14px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        spacing: 12px;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 3px;
+
+                            Text {
+                                text: "Background Effect";
+                                font-size: 14px;
+                                font-weight: 700;
+                                color: Theme.text-primary;
+                            }
+
+                            Text {
+                                text: "Add subtle animated atmosphere and gentle background zoom behind synced lyrics.";
+                                font-size: 12px;
+                                color: Theme.text-secondary;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            SizePresetPill {
+                                label: root.atmosphere.zoom-enabled ? "Zoom: On" : "Zoom: Off";
+                                active: root.atmosphere.zoom-enabled;
+                                clicked => {
+                                    root.atmosphere = {
+                                        effect: root.atmosphere.effect,
+                                        zoom-enabled: !root.atmosphere.zoom-enabled,
+                                        intensity: root.atmosphere.intensity,
+                                    };
+                                    root.atmosphere-changed(root.atmosphere);
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+
+                        SizePresetPill {
+                            label: "None";
+                            active: root.atmosphere.effect == AtmosphereEffect.none;
+                            clicked => {
+                                root.atmosphere = { effect: AtmosphereEffect.none, zoom-enabled: root.atmosphere.zoom-enabled, intensity: root.atmosphere.intensity };
+                                root.atmosphere-changed(root.atmosphere);
+                            }
+                        }
+                        SizePresetPill {
+                            label: "Smoke";
+                            active: root.atmosphere.effect == AtmosphereEffect.smoke;
+                            clicked => {
+                                root.atmosphere = { effect: AtmosphereEffect.smoke, zoom-enabled: root.atmosphere.zoom-enabled, intensity: root.atmosphere.intensity };
+                                root.atmosphere-changed(root.atmosphere);
+                            }
+                        }
+                        SizePresetPill {
+                            label: "Snowfall";
+                            active: root.atmosphere.effect == AtmosphereEffect.snowfall;
+                            clicked => {
+                                root.atmosphere = { effect: AtmosphereEffect.snowfall, zoom-enabled: root.atmosphere.zoom-enabled, intensity: root.atmosphere.intensity };
+                                root.atmosphere-changed(root.atmosphere);
+                            }
+                        }
+                        SizePresetPill {
+                            label: "Fireflies";
+                            active: root.atmosphere.effect == AtmosphereEffect.fireflies;
+                            clicked => {
+                                root.atmosphere = { effect: AtmosphereEffect.fireflies, zoom-enabled: root.atmosphere.zoom-enabled, intensity: root.atmosphere.intensity };
+                                root.atmosphere-changed(root.atmosphere);
+                            }
+                        }
+                        SizePresetPill {
+                            label: "Starfield";
+                            active: root.atmosphere.effect == AtmosphereEffect.starfield;
+                            clicked => {
+                                root.atmosphere = { effect: AtmosphereEffect.starfield, zoom-enabled: root.atmosphere.zoom-enabled, intensity: root.atmosphere.intensity };
+                                root.atmosphere-changed(root.atmosphere);
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+
+                        Text {
+                            text: "Intensity";
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: Theme.text-secondary;
+                            vertical-alignment: center;
+                        }
+
+                        atmo-slider := Rectangle {
+                            horizontal-stretch: 1;
+                            height: 22px;
+                            background: transparent;
+
+                            Rectangle {
+                                x: 0px;
+                                y: (parent.height - 4px) / 2;
+                                width: parent.width;
+                                height: 4px;
+                                border-radius: 2px;
+                                background: Theme.slider-track;
+                            }
+
+                            Rectangle {
+                                x: 0px;
+                                y: (parent.height - 4px) / 2;
+                                width: parent.width * root.atmosphere-slider-ratio;
+                                height: 4px;
+                                border-radius: 2px;
+                                background: Theme.accent;
+                            }
+
+                            Rectangle {
+                                x: (parent.width - 12px) * root.atmosphere-slider-ratio;
+                                y: (parent.height - 12px) / 2;
+                                width: 12px;
+                                height: 12px;
+                                border-radius: 6px;
+                                background: Theme.vol-thumb;
+                            }
+
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                pointer-event(ev) => {
+                                    if (parent.width > 0px && (ev.kind == PointerEventKind.down || ev.kind == PointerEventKind.up || (self.pressed && ev.kind == PointerEventKind.move))) {
+                                        root.atmosphere = {
+                                            effect: root.atmosphere.effect,
+                                            zoom-enabled: root.atmosphere.zoom-enabled,
+                                            intensity: max(0.2, min(1.5, 0.2 + max(0.0, min(1.0, self.mouse-x / parent.width)) * 1.3)),
+                                        };
+                                        if (ev.kind == PointerEventKind.down || ev.kind == PointerEventKind.up) {
+                                            root.atmosphere-changed(root.atmosphere);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: "\{round(root.atmosphere.intensity * 100)}%";
+                            font-size: 11px;
+                            font-weight: 700;
+                            color: Theme.text-muted;
+                            vertical-alignment: center;
+                            width: 38px;
+                            horizontal-alignment: right;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 8. Keyboard Shortcuts (2 columns, 8 rows total)
+        sec-shortcuts := VerticalLayout {
+            spacing: 12px;
+
+            Text {
+                text: "Keyboard Shortcuts";
+                font-size: Theme.text-section;
+                font-weight: 700;
+                color: Theme.text-primary;
+            }
+
+            SettingsCard {
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        ShortcutPill { keys: "Space"; action: "Play / Pause"; }
+                        ShortcutPill { keys: "Left / Right Arrow"; action: "Seek -5s / +5s"; }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        ShortcutPill { keys: "Up / Down Arrow"; action: "Volume +5% / -5%"; }
+                        ShortcutPill { keys: "M"; action: "Mute / Unmute"; }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        ShortcutPill { keys: "N / P"; action: "Next / Previous Track"; }
+                        ShortcutPill { keys: "S"; action: "Toggle Shuffle"; }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        ShortcutPill { keys: "R"; action: "Cycle Repeat Mode"; }
+                        ShortcutPill { keys: "L"; action: "Toggle Now Playing"; }
+                    }
+                }
+            }
+        }
+
+        // 9. Clear Saved Library
+        sec-clear := SettingsCard {
+            HorizontalLayout {
+                padding: 20px;
+                spacing: 16px;
+                alignment: space-between;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+
+                    Text {
+                        text: "Clear Saved Library";
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                    }
+
+                    Text {
+                        text: "Clears saved local folder references, playlists, and cached settings.";
+                        font-size: 12px;
+                        color: Theme.text-secondary;
+                        wrap: word-wrap;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    OutlinePillButton {
+                        label: "Clear";
+                        IconRefresh {
+                            width: 14px;
+                            height: 14px;
+                            icon-color: Theme.text-primary;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 10. Default Music Player
+        sec-default := VerticalLayout {
+            spacing: 12px;
+
+            Text {
+                text: "Default Music Player";
+                font-size: Theme.text-section;
+                font-weight: 700;
+                color: Theme.text-primary;
+            }
+
+            SettingsCard {
+                HorizontalLayout {
+                    padding: 20px;
+                    spacing: 16px;
+                    alignment: space-between;
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+
+                        Text {
+                            text: "Open audio files with Beats";
+                            font-size: 14px;
+                            font-weight: 700;
+                            color: Theme.text-primary;
+                        }
+
+                        Text {
+                            text: "Windows 11 lets you pick your default music player manually. Open Default Apps, choose Beats, and assign .mp3, .flac, .m4a, .wav, .ogg, and .opus files.";
+                            font-size: 12px;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        AccentPillButton {
+                            label: "Open Windows Default Apps";
+                        }
+                    }
+                }
+            }
+        }
+
+        // 11. About (includes AboutSlint inside the About card)
+        sec-about := VerticalLayout {
+            spacing: 12px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+                    IconInfo {
+                        width: 16px;
+                        height: 16px;
+                        icon-color: Theme.accent;
+                    }
+                }
+
+                Text {
+                    text: "About";
+                    font-size: Theme.text-section;
+                    font-weight: 700;
+                    color: Theme.text-primary;
+                    vertical-alignment: center;
+                }
+            }
+
+            SettingsCard {
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 16px;
+
+                    HorizontalLayout {
+                        spacing: 16px;
+                        alignment: space-between;
+
+                        HorizontalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 14px;
+
+                            VerticalLayout {
+                                alignment: center;
+                                SidebarLogo {
+                                    dark: Theme.dark-mode;
+                                }
+                            }
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 3px;
+
+                                Text {
+                                    text: "Beats";
+                                    font-size: 14.5px;
+                                    font-weight: 700;
+                                    color: Theme.text-primary;
+                                }
+
+                                Text {
+                                    text: "Offline music player with synced lyrics. Click to view the animated logo showcase.";
+                                    font-size: 12px;
+                                    color: Theme.text-secondary;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            OutlinePillButton {
+                                label: "View Animation";
+                                clicked => { root.view-animation(); }
+                            }
+                        }
+                    }
+
+                    Hairline {}
+
+                    HorizontalLayout {
+                        alignment: start;
+
+                        Rectangle {
+                            width: about-slint-box.preferred-width;
+                            height: about-slint-box.preferred-height;
+                            border-radius: 10px;
+                            background: Palette.background;
+                            border-width: 1px;
+                            border-color: Palette.border;
+
+                            about-slint-box := VerticalLayout {
+                                padding: 10px;
+                                AboutSlint {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+            }
+        }
+
+        // Divider between scrollable content and right-side SECTIONS rail
+        Rectangle {
+            width: 1px;
+            background: Theme.border-subtle;
+        }
+
+        // Right-side SECTIONS navigation sidebar
+        Rectangle {
+            width: 230px;
+            background: Theme.bg-card;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 4px;
+                alignment: start;
+
+                Text {
+                    text: "SECTIONS";
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    font-weight: 700;
+                    letter-spacing: 0.8px;
+                }
+                Rectangle { height: 6px; }
+
+                SettingsNavItem {
+                    label: "Offline Library Folders";
+                    active: root.active-nav == 0;
+                    clicked => { root.active-nav = 0; root.jump-to(sec-folders.y); }
+                }
+                SettingsNavItem {
+                    label: "Lyrics Font & Size";
+                    active: root.active-nav == 1;
+                    clicked => { root.active-nav = 1; root.jump-to(sec-font.y); }
+                }
+                SettingsNavItem {
+                    label: "Songs with Lyrics";
+                    active: root.active-nav == 2;
+                    clicked => { root.active-nav = 2; root.jump-to(sec-songs.y); }
+                }
+                SettingsNavItem {
+                    label: "Duplicate Songs";
+                    active: root.active-nav == 3;
+                    clicked => { root.active-nav = 3; root.jump-to(sec-dupes.y); }
+                }
+                SettingsNavItem {
+                    label: "Appearance";
+                    active: root.active-nav == 4;
+                    clicked => { root.active-nav = 4; root.jump-to(sec-appearance.y); }
+                }
+                SettingsNavItem {
+                    label: "Keyboard Shortcuts";
+                    active: root.active-nav == 5;
+                    clicked => { root.active-nav = 5; root.jump-to(sec-shortcuts.y); }
+                }
+                SettingsNavItem {
+                    label: "Clear Saved Library";
+                    active: root.active-nav == 6;
+                    clicked => { root.active-nav = 6; root.jump-to(sec-clear.y); }
+                }
+                SettingsNavItem {
+                    label: "Default Music Player";
+                    active: root.active-nav == 7;
+                    clicked => { root.active-nav = 7; root.jump-to(sec-default.y); }
+                }
+                SettingsNavItem {
+                    label: "About";
+                    active: root.active-nav == 8;
+                    clicked => { root.active-nav = 8; root.jump-to(sec-about.y); }
+                }
+            }
+        }
+    }
+}
