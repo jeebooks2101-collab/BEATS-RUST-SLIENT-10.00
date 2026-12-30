@@ -43,7 +43,8 @@ use scanner::{
 use state::{
     AccentMode, AppState, AtmosphereEffectMode, NowPlayingBackground, ThemeMode, ThemeStyle,
     MAX_ACCENT_INDEX, MAX_ATMOSPHERE_INTENSITY_PCT, MAX_FONT_PERCENT, MAX_FONT_STYLE_INDEX,
-    MAX_SETTINGS_SPACING, MIN_ATMOSPHERE_INTENSITY_PCT, MIN_FONT_PERCENT, MIN_SETTINGS_SPACING,
+    MAX_LINE_SPACING_PERCENT, MAX_SETTINGS_SPACING, MIN_ATMOSPHERE_INTENSITY_PCT, MIN_FONT_PERCENT,
+    MIN_LINE_SPACING_PERCENT, MIN_SETTINGS_SPACING,
 };
 use text::decode_html_entities;
 
@@ -72,6 +73,18 @@ struct AppRuntime {
     editor_target_path: Option<PathBuf>,
     playlist_store: PlaylistStore,
     selected_playlist_id: String,
+    songs_visible_indices: Vec<usize>,
+    selected_album_indices: Vec<usize>,
+    selected_artist_indices: Vec<usize>,
+    selected_folder_indices: Vec<usize>,
+    recent_indices: Vec<usize>,
+    favourite_indices: Vec<usize>,
+    home_recent_indices: Vec<usize>,
+    home_favourite_indices: Vec<usize>,
+    selected_playlist_indices: Vec<usize>,
+    search_song_indices: Vec<usize>,
+    search_album_indices: Vec<usize>,
+    search_recent_indices: Vec<usize>,
 }
 
 impl AppRuntime {
@@ -119,6 +132,18 @@ impl AppRuntime {
             editor_target_path: None,
             playlist_store: PlaylistStore::default(),
             selected_playlist_id: String::new(),
+            songs_visible_indices: Vec::new(),
+            selected_album_indices: Vec::new(),
+            selected_artist_indices: Vec::new(),
+            selected_folder_indices: Vec::new(),
+            recent_indices: Vec::new(),
+            favourite_indices: Vec::new(),
+            home_recent_indices: Vec::new(),
+            home_favourite_indices: Vec::new(),
+            selected_playlist_indices: Vec::new(),
+            search_song_indices: Vec::new(),
+            search_album_indices: Vec::new(),
+            search_recent_indices: Vec::new(),
         }
     }
 
@@ -435,6 +460,24 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    // Lyrics line spacing percent (100..=250)
+    {
+        let weak = window.as_weak();
+        let state = Rc::clone(&app_state);
+        window.on_lyrics_line_spacing_changed(move |pct| {
+            let Some(w) = weak.upgrade() else {
+                return;
+            };
+            let clamped =
+                pct.clamp(MIN_LINE_SPACING_PERCENT as i32, MAX_LINE_SPACING_PERCENT as i32);
+            w.set_lyrics_line_spacing(clamped);
+
+            let mut s = state.borrow_mut();
+            s.lyrics_line_spacing = clamped as u16;
+            save_state_or_banner(&w, &s);
+        });
+    }
+
     // Settings: Find Duplicates (read-only until user confirms "Keep Best Ones")
     {
         let weak = window.as_weak();
@@ -594,23 +637,28 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
-    // Play song from any list
+    // Play song from any list (replaces queue with the active screen's list order)
     {
+        let weak = window.as_weak();
         let lib = Rc::clone(&library);
+        let rt = Rc::clone(&runtime);
         let eng = Rc::clone(&engine);
         window.on_play_track(move |index| {
-            let borrowed = lib.borrow();
-            if index < 0 {
+            let Some(w) = weak.upgrade() else {
                 return;
-            }
-            if let Some(song) = borrowed.songs.get(index as usize) {
-                eng.play_path(
-                    song.path.clone(),
-                    song.title.clone(),
-                    song.artist.clone(),
-                    false,
-                );
-            }
+            };
+            let source = nav_to_play_source(w.get_active_nav().as_str());
+            play_from_source(&lib, &rt, &eng, source, index);
+        });
+    }
+
+    // Play song from an explicit source list (replaces queue with that list in screen order)
+    {
+        let lib = Rc::clone(&library);
+        let rt = Rc::clone(&runtime);
+        let eng = Rc::clone(&engine);
+        window.on_play_track_from(move |source, index| {
+            play_from_source(&lib, &rt, &eng, source.as_str(), index);
         });
     }
 
@@ -620,14 +668,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let eng = Rc::clone(&engine);
         window.on_play_library(move || {
             let borrowed = lib.borrow();
-            if let Some(first) = borrowed.songs.first() {
-                eng.set_queue(build_queue(&borrowed.songs));
-                eng.play_path(
-                    first.path.clone(),
-                    first.title.clone(),
-                    first.artist.clone(),
-                    false,
-                );
+            if !borrowed.songs.is_empty() {
+                eng.play_queue(build_queue(&borrowed.songs), 0);
             }
         });
     }
@@ -649,17 +691,16 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(album) = borrowed.albums.get(album_index as usize) else {
                 return;
             };
-            let rows = build_song_rows_for_indices(
-                &borrowed.songs,
-                &album.song_indices,
-                &state.borrow(),
-                &mut rt.borrow_mut(),
-            );
-            let cover = rt.borrow_mut().resolve_cover_image(
+            let album_indices = album.song_indices.clone();
+            let s = state.borrow();
+            let mut r = rt.borrow_mut();
+            let rows = build_song_rows_for_indices(&borrowed.songs, &album_indices, &s, &mut r);
+            let cover = r.resolve_cover_image(
                 album.has_real_cover,
                 &album.cover_cache_key,
                 album.fallback_index,
             );
+            r.selected_album_indices = album_indices;
             w.set_selected_album_title(album.title.as_str().into());
             w.set_selected_album_artist(album.artist.as_str().into());
             w.set_selected_album_cover(cover);
@@ -686,15 +727,43 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(artist) = borrowed.artists.get(artist_index as usize) else {
                 return;
             };
-            let rows = build_song_rows_for_indices(
-                &borrowed.songs,
-                &artist.song_indices,
-                &state.borrow(),
-                &mut rt.borrow_mut(),
-            );
+            let artist_indices = artist.song_indices.clone();
+            let s = state.borrow();
+            let mut r = rt.borrow_mut();
+            let rows = build_song_rows_for_indices(&borrowed.songs, &artist_indices, &s, &mut r);
+            r.selected_artist_indices = artist_indices;
             w.set_selected_artist_name(artist.name.as_str().into());
             w.set_selected_artist_songs(ModelRc::from(Rc::new(VecModel::from(rows))));
             w.set_active_nav("artist-detail".into());
+        });
+    }
+
+    // Open folder detail
+    {
+        let weak = window.as_weak();
+        let lib = Rc::clone(&library);
+        let rt = Rc::clone(&runtime);
+        let state = Rc::clone(&app_state);
+        window.on_open_folder(move |folder_index| {
+            let Some(w) = weak.upgrade() else {
+                return;
+            };
+            let borrowed = lib.borrow();
+            if folder_index < 0 {
+                return;
+            }
+            let Some(folder) = borrowed.folders.get(folder_index as usize) else {
+                return;
+            };
+            let folder_indices = folder.song_indices.clone();
+            let s = state.borrow();
+            let mut r = rt.borrow_mut();
+            let rows = build_song_rows_for_indices(&borrowed.songs, &folder_indices, &s, &mut r);
+            r.selected_folder_indices = folder_indices;
+            w.set_selected_folder_name(folder.name.as_str().into());
+            w.set_selected_folder_rel_path(folder.rel_path.as_str().into());
+            w.set_selected_folder_songs(ModelRc::from(Rc::new(VecModel::from(rows))));
+            w.set_active_nav("folder-detail".into());
         });
     }
 
@@ -711,7 +780,8 @@ fn main() -> Result<(), slint::PlatformError> {
             };
             let q = query.to_string();
             if q.trim().is_empty() {
-                w.set_search_results(ModelRc::from(Rc::new(VecModel::<SongRowItem>::default())));
+                clear_search_models(&w, &mut rt.borrow_mut());
+                w.set_search_active_tab(0);
                 if w.get_active_nav().as_str() == "search" {
                     let target = prev_nav.borrow().clone();
                     let restore = if target.is_empty() || target == "search" {
@@ -729,15 +799,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 *prev_nav.borrow_mut() = current_nav;
             }
 
-            let borrowed = lib.borrow();
-            let indices = borrowed.search_indices(&q);
-            let rows = build_song_rows_for_indices(
-                &borrowed.songs,
-                &indices,
-                &state.borrow(),
-                &mut rt.borrow_mut(),
-            );
-            w.set_search_results(ModelRc::from(Rc::new(VecModel::from(rows))));
+            refresh_search_models(&w, &lib, &rt, &state, &q);
             w.set_active_nav("search".into());
         });
     }
@@ -1379,6 +1441,11 @@ fn main() -> Result<(), slint::PlatformError> {
                     }
                 }
             } else {
+                {
+                    let mut r = rt.borrow_mut();
+                    r.active_song_path = None;
+                    r.last_lyric_idx = -1;
+                }
                 w.set_current_title("".into());
                 w.set_current_artist("".into());
                 w.set_current_album("".into());
@@ -1649,6 +1716,11 @@ fn apply_state_to_ui(window: &BeatsWindow, state: &AppState) {
             .lyrics_font_percent
             .clamp(MIN_FONT_PERCENT, MAX_FONT_PERCENT) as i32,
     );
+    window.set_lyrics_line_spacing(
+        state
+            .lyrics_line_spacing
+            .clamp(MIN_LINE_SPACING_PERCENT, MAX_LINE_SPACING_PERCENT) as i32,
+    );
     window.set_settings_spacing(
         state
             .settings_spacing
@@ -1683,7 +1755,7 @@ fn refresh_music_folder(
         window.set_fallback_cover_count(0);
         window.set_cover_error_count(0);
         window.set_unreadable_paths(ModelRc::from(Rc::new(VecModel::<SharedString>::default())));
-        clear_library_models(window);
+        clear_library_models(window, &mut runtime.borrow_mut());
         return;
     }
 
@@ -1728,12 +1800,6 @@ fn refresh_music_folder(
     let s = state.borrow();
     let mut rt = runtime.borrow_mut();
 
-    let all_song_rows: Vec<SongRowItem> = scanned
-        .songs
-        .iter()
-        .enumerate()
-        .map(|(idx, song)| song_to_row(idx, song, &s, &mut rt))
-        .collect();
     let artist_rows: Vec<ArtistRowItem> = scanned
         .artists
         .iter()
@@ -1764,8 +1830,12 @@ fn refresh_music_folder(
 
     let cols = rt.current_grid_cols;
     let album_rows = build_album_rows_n(&scanned, cols, &mut rt);
-    let filtered_song_rows = filter_song_rows_vec(&all_song_rows, rt.songs_filter);
+    let filtered_indices = filter_song_indices(&scanned.songs, rt.songs_filter, &rt.lrc_index);
+    let filtered_song_rows =
+        build_song_rows_for_indices(&scanned.songs, &filtered_indices, &s, &mut rt);
     let song_grid_rows = build_song_grid_rows_n(&filtered_song_rows, cols);
+    rt.songs_visible_indices = filtered_indices;
+    let should_seed_queue = rt.active_song_path.is_none();
 
     window.set_songs_rows(ModelRc::from(Rc::new(VecModel::from(filtered_song_rows))));
     window.set_songs_grid_rows(ModelRc::from(Rc::new(VecModel::from(song_grid_rows))));
@@ -1773,18 +1843,18 @@ fn refresh_music_folder(
     window.set_artist_rows(ModelRc::from(Rc::new(VecModel::from(artist_rows))));
     window.set_albums(ModelRc::from(Rc::new(VecModel::from(home_albums))));
 
-    let current_query = window.get_search_query().to_string();
-    if !current_query.trim().is_empty() {
-        let indices = scanned.search_indices(&current_query);
-        let rows = build_song_rows_for_indices(&scanned.songs, &indices, &s, &mut rt);
-        window.set_search_results(ModelRc::from(Rc::new(VecModel::from(rows))));
-    }
-
     drop(rt);
     drop(s);
 
-    engine.set_queue(build_queue(&scanned.songs));
+    if should_seed_queue {
+        engine.set_queue(build_queue(&scanned.songs));
+    }
     *library.borrow_mut() = scanned;
+
+    let current_query = window.get_search_query().to_string();
+    if !current_query.trim().is_empty() {
+        refresh_search_models(window, library, runtime, state, &current_query);
+    }
 }
 
 fn rebuild_grid_models(
@@ -1801,18 +1871,22 @@ fn rebuild_grid_models(
     let mut rt = runtime.borrow_mut();
     let cols = rt.current_grid_cols;
 
-    let all_song_rows: Vec<SongRowItem> = borrowed
-        .songs
-        .iter()
-        .enumerate()
-        .map(|(idx, song)| song_to_row(idx, song, &s, &mut rt))
-        .collect();
     let album_rows = build_album_rows_n(&borrowed, cols, &mut rt);
-    let filtered_song_rows = filter_song_rows_vec(&all_song_rows, rt.songs_filter);
+    let filtered_indices = filter_song_indices(&borrowed.songs, rt.songs_filter, &rt.lrc_index);
+    let filtered_song_rows =
+        build_song_rows_for_indices(&borrowed.songs, &filtered_indices, &s, &mut rt);
     let song_grid_rows = build_song_grid_rows_n(&filtered_song_rows, cols);
+    rt.songs_visible_indices = filtered_indices;
 
     window.set_songs_grid_rows(ModelRc::from(Rc::new(VecModel::from(song_grid_rows))));
     window.set_album_rows(ModelRc::from(Rc::new(VecModel::from(album_rows))));
+
+    if !rt.search_album_indices.is_empty() {
+        let search_album_indices = rt.search_album_indices.clone();
+        let search_album_rows =
+            build_album_rows_for_indices(&borrowed, &search_album_indices, cols, &mut rt);
+        window.set_search_album_rows(ModelRc::from(Rc::new(VecModel::from(search_album_rows))));
+    }
 }
 
 fn refresh_lyrics_folder(
@@ -1975,6 +2049,7 @@ fn refresh_playlist_models(
     };
 
     let sel_rows = build_song_rows_for_indices(&borrowed.songs, &sel_indices, &s, &mut rt);
+    rt.selected_playlist_indices = sel_indices;
 
     window.set_playlists(ModelRc::from(Rc::new(VecModel::from(summaries))));
     window.set_selected_playlist_id(selected_id.into());
@@ -2013,24 +2088,39 @@ fn refresh_recent_and_favourites(
         })
         .collect();
 
+    let home_recent_indices: Vec<usize> = recent_indices.iter().take(12).copied().collect();
+    let home_fav_indices: Vec<usize> = fav_indices.iter().take(12).copied().collect();
+
     let recent_rows = build_song_rows_for_indices(&borrowed.songs, &recent_indices, &s, &mut rt);
     let fav_rows = build_song_rows_for_indices(&borrowed.songs, &fav_indices, &s, &mut rt);
 
-    let recent_cards: Vec<TrackCardData> = recent_indices
+    let recent_cards: Vec<TrackCardData> = home_recent_indices
         .iter()
-        .take(12)
         .filter_map(|&idx| borrowed.songs.get(idx).map(|song| song_to_card(idx, song, &s, &mut rt)))
         .collect();
-    let fav_cards: Vec<TrackCardData> = fav_indices
+    let fav_cards: Vec<TrackCardData> = home_fav_indices
         .iter()
-        .take(12)
         .filter_map(|&idx| borrowed.songs.get(idx).map(|song| song_to_card(idx, song, &s, &mut rt)))
         .collect();
+
+    rt.recent_indices = recent_indices;
+    rt.favourite_indices = fav_indices;
+    rt.home_recent_indices = home_recent_indices;
+    rt.home_favourite_indices = home_fav_indices;
 
     window.set_recent_rows(ModelRc::from(Rc::new(VecModel::from(recent_rows))));
     window.set_favourite_rows(ModelRc::from(Rc::new(VecModel::from(fav_rows))));
     window.set_recently_played_cards(ModelRc::from(Rc::new(VecModel::from(recent_cards))));
     window.set_favourite_cards(ModelRc::from(Rc::new(VecModel::from(fav_cards))));
+
+    drop(rt);
+    drop(s);
+    drop(borrowed);
+
+    let q = window.get_search_query().to_string();
+    if !q.trim().is_empty() {
+        refresh_search_models(window, library, runtime, state, &q);
+    }
 }
 
 fn refresh_all_song_models_favourites(
@@ -2039,35 +2129,136 @@ fn refresh_all_song_models_favourites(
     runtime: &Rc<RefCell<AppRuntime>>,
     state: &Rc<RefCell<AppState>>,
 ) {
-    let borrowed = library.borrow();
-    let s = state.borrow();
-    let mut rt = runtime.borrow_mut();
+    {
+        let borrowed = library.borrow();
+        let s = state.borrow();
+        let mut rt = runtime.borrow_mut();
 
-    let all_rows: Vec<SongRowItem> = borrowed
-        .songs
-        .iter()
-        .enumerate()
-        .map(|(i, song)| song_to_row(i, song, &s, &mut rt))
-        .collect();
-    let filtered = filter_song_rows_vec(&all_rows, rt.songs_filter);
-    window.set_songs_rows(ModelRc::from(Rc::new(VecModel::from(filtered))));
+        let filtered_indices = filter_song_indices(&borrowed.songs, rt.songs_filter, &rt.lrc_index);
+        let filtered = build_song_rows_for_indices(&borrowed.songs, &filtered_indices, &s, &mut rt);
+        rt.songs_visible_indices = filtered_indices;
+        window.set_songs_rows(ModelRc::from(Rc::new(VecModel::from(filtered))));
 
-    let q = window.get_search_query().to_string();
-    if !q.trim().is_empty() {
-        let indices = borrowed.search_indices(&q);
-        let rows = build_song_rows_for_indices(&borrowed.songs, &indices, &s, &mut rt);
-        window.set_search_results(ModelRc::from(Rc::new(VecModel::from(rows))));
+        if !rt.selected_album_indices.is_empty() {
+            let album_indices = rt.selected_album_indices.clone();
+            let album_rows = build_song_rows_for_indices(&borrowed.songs, &album_indices, &s, &mut rt);
+            window.set_selected_album_songs(ModelRc::from(Rc::new(VecModel::from(album_rows))));
+        }
+        if !rt.selected_artist_indices.is_empty() {
+            let artist_indices = rt.selected_artist_indices.clone();
+            let artist_rows =
+                build_song_rows_for_indices(&borrowed.songs, &artist_indices, &s, &mut rt);
+            window.set_selected_artist_songs(ModelRc::from(Rc::new(VecModel::from(artist_rows))));
+        }
+        if !rt.selected_folder_indices.is_empty() {
+            let folder_indices = rt.selected_folder_indices.clone();
+            let folder_rows =
+                build_song_rows_for_indices(&borrowed.songs, &folder_indices, &s, &mut rt);
+            window.set_selected_folder_songs(ModelRc::from(Rc::new(VecModel::from(folder_rows))));
+        }
     }
-
-    drop(rt);
-    drop(s);
-    drop(borrowed);
 
     refresh_recent_and_favourites(window, library, runtime, state);
     refresh_playlist_models(window, library, runtime, state);
 }
 
-fn clear_library_models(window: &BeatsWindow) {
+fn clear_search_models(window: &BeatsWindow, rt: &mut AppRuntime) {
+    rt.search_song_indices.clear();
+    rt.search_album_indices.clear();
+    rt.search_recent_indices.clear();
+    window.set_search_song_count(0);
+    window.set_search_album_count(0);
+    window.set_search_artist_count(0);
+    window.set_search_folder_count(0);
+    window.set_search_recent_count(0);
+    window.set_search_results(ModelRc::from(Rc::new(VecModel::<SongRowItem>::default())));
+    window.set_search_album_rows(ModelRc::from(Rc::new(VecModel::<AlbumRowFive>::default())));
+    window.set_search_artist_rows(ModelRc::from(Rc::new(VecModel::<ArtistRowItem>::default())));
+    window.set_search_folder_rows(ModelRc::from(Rc::new(VecModel::<FolderRowItem>::default())));
+    window.set_search_recent_results(ModelRc::from(Rc::new(VecModel::<SongRowItem>::default())));
+}
+
+fn refresh_search_models(
+    window: &BeatsWindow,
+    library: &Rc<RefCell<Library>>,
+    runtime: &Rc<RefCell<AppRuntime>>,
+    state: &Rc<RefCell<AppState>>,
+    query: &str,
+) {
+    let borrowed = library.borrow();
+    let s = state.borrow();
+    let mut rt = runtime.borrow_mut();
+
+    let recent_song_indices: Vec<usize> = s
+        .recently_played
+        .iter()
+        .filter_map(|entry| {
+            borrowed
+                .songs
+                .iter()
+                .position(|song| song.path.to_string_lossy().eq_ignore_ascii_case(&entry.path))
+        })
+        .collect();
+
+    let results = borrowed.search_all(query, &recent_song_indices);
+    let song_rows = build_song_rows_for_indices(&borrowed.songs, &results.song_indices, &s, &mut rt);
+    let cols = rt.current_grid_cols;
+    let album_rows = build_album_rows_for_indices(&borrowed, &results.album_indices, cols, &mut rt);
+    let artist_rows: Vec<ArtistRowItem> = results
+        .artist_indices
+        .iter()
+        .filter_map(|&idx| {
+            borrowed.artists.get(idx).map(|artist| ArtistRowItem {
+                index: idx as i32,
+                name: artist.name.as_str().into(),
+                song_count: artist.song_indices.len() as i32,
+            })
+        })
+        .collect();
+    let folder_rows: Vec<FolderRowItem> = results
+        .folder_indices
+        .iter()
+        .filter_map(|&idx| {
+            borrowed.folders.get(idx).map(|folder| FolderRowItem {
+                index: idx as i32,
+                name: folder.name.as_str().into(),
+                rel_path: folder.rel_path.as_str().into(),
+                song_count: folder.song_indices.len() as i32,
+            })
+        })
+        .collect();
+    let recent_rows =
+        build_song_rows_for_indices(&borrowed.songs, &results.recent_song_indices, &s, &mut rt);
+
+    window.set_search_song_count(results.song_indices.len() as i32);
+    window.set_search_album_count(results.album_indices.len() as i32);
+    window.set_search_artist_count(results.artist_indices.len() as i32);
+    window.set_search_folder_count(results.folder_indices.len() as i32);
+    window.set_search_recent_count(results.recent_song_indices.len() as i32);
+
+    rt.search_song_indices = results.song_indices;
+    rt.search_album_indices = results.album_indices;
+    rt.search_recent_indices = results.recent_song_indices;
+
+    window.set_search_results(ModelRc::from(Rc::new(VecModel::from(song_rows))));
+    window.set_search_album_rows(ModelRc::from(Rc::new(VecModel::from(album_rows))));
+    window.set_search_artist_rows(ModelRc::from(Rc::new(VecModel::from(artist_rows))));
+    window.set_search_folder_rows(ModelRc::from(Rc::new(VecModel::from(folder_rows))));
+    window.set_search_recent_results(ModelRc::from(Rc::new(VecModel::from(recent_rows))));
+}
+
+fn clear_library_models(window: &BeatsWindow, rt: &mut AppRuntime) {
+    rt.songs_visible_indices.clear();
+    rt.selected_album_indices.clear();
+    rt.selected_artist_indices.clear();
+    rt.selected_folder_indices.clear();
+    rt.recent_indices.clear();
+    rt.favourite_indices.clear();
+    rt.home_recent_indices.clear();
+    rt.home_favourite_indices.clear();
+    rt.selected_playlist_indices.clear();
+    clear_search_models(window, rt);
+
     window.set_songs_rows(ModelRc::from(Rc::new(VecModel::<SongRowItem>::default())));
     window.set_songs_grid_rows(ModelRc::from(Rc::new(VecModel::<SongGridRowFive>::default())));
     window.set_album_rows(ModelRc::from(Rc::new(VecModel::<AlbumRowFive>::default())));
@@ -2075,7 +2266,9 @@ fn clear_library_models(window: &BeatsWindow) {
     window.set_albums(ModelRc::from(Rc::new(VecModel::<AlbumCardData>::default())));
     window.set_selected_album_songs(ModelRc::from(Rc::new(VecModel::<SongRowItem>::default())));
     window.set_selected_artist_songs(ModelRc::from(Rc::new(VecModel::<SongRowItem>::default())));
-    window.set_search_results(ModelRc::from(Rc::new(VecModel::<SongRowItem>::default())));
+    window.set_selected_folder_name("".into());
+    window.set_selected_folder_rel_path("".into());
+    window.set_selected_folder_songs(ModelRc::from(Rc::new(VecModel::<SongRowItem>::default())));
 }
 
 fn song_to_row(
@@ -2100,12 +2293,21 @@ fn song_to_row(
     }
 }
 
-fn filter_song_rows_vec(rows: &[SongRowItem], filter_mode: i32) -> Vec<SongRowItem> {
-    match filter_mode {
-        1 => rows.iter().filter(|r| r.has_lyrics).cloned().collect(),
-        2 => rows.iter().filter(|r| !r.has_lyrics).cloned().collect(),
-        _ => rows.to_vec(),
-    }
+fn filter_song_indices(
+    songs: &[SongRecord],
+    filter_mode: i32,
+    lrc_index: &HashMap<String, PathBuf>,
+) -> Vec<usize> {
+    songs
+        .iter()
+        .enumerate()
+        .filter(|(_, song)| match filter_mode {
+            1 => find_matching_lrc(&song.path, lrc_index).is_some(),
+            2 => find_matching_lrc(&song.path, lrc_index).is_none(),
+            _ => true,
+        })
+        .map(|(i, _)| i)
+        .collect()
 }
 
 fn refresh_songs_list_and_grid(
@@ -2117,17 +2319,94 @@ fn refresh_songs_list_and_grid(
     let borrowed = library.borrow();
     let s = state.borrow();
     let mut rt = runtime.borrow_mut();
-    let all_rows: Vec<SongRowItem> = borrowed
-        .songs
-        .iter()
-        .enumerate()
-        .map(|(i, song)| song_to_row(i, song, &s, &mut rt))
-        .collect();
-    let filtered = filter_song_rows_vec(&all_rows, rt.songs_filter);
+    let filtered_indices = filter_song_indices(&borrowed.songs, rt.songs_filter, &rt.lrc_index);
+    let filtered = build_song_rows_for_indices(&borrowed.songs, &filtered_indices, &s, &mut rt);
     let cols = rt.current_grid_cols;
     let grid_rows = build_song_grid_rows_n(&filtered, cols);
+    rt.songs_visible_indices = filtered_indices;
     window.set_songs_rows(ModelRc::from(Rc::new(VecModel::from(filtered))));
     window.set_songs_grid_rows(ModelRc::from(Rc::new(VecModel::from(grid_rows))));
+}
+
+fn nav_to_play_source(nav: &str) -> &str {
+    match nav {
+        "songs" => "songs",
+        "album-detail" => "album-detail",
+        "artist-detail" => "artist-detail",
+        "folder-detail" => "folder-detail",
+        "search" => "search-songs",
+        "recent" => "recent",
+        "favourites" => "favourites",
+        "playlists" => "playlists",
+        _ => "library",
+    }
+}
+
+fn resolve_source_indices(
+    source: &str,
+    song_count: usize,
+    rt: &AppRuntime,
+) -> Vec<usize> {
+    match source {
+        "home-recent" => rt.home_recent_indices.clone(),
+        "home-favourites" => rt.home_favourite_indices.clone(),
+        "songs" => rt.songs_visible_indices.clone(),
+        "album-detail" => rt.selected_album_indices.clone(),
+        "artist-detail" => rt.selected_artist_indices.clone(),
+        "folder-detail" => rt.selected_folder_indices.clone(),
+        "search-songs" => rt.search_song_indices.clone(),
+        "search-recent" => rt.search_recent_indices.clone(),
+        "recent" => rt.recent_indices.clone(),
+        "favourites" => rt.favourite_indices.clone(),
+        "playlists" => rt.selected_playlist_indices.clone(),
+        _ => (0..song_count).collect(),
+    }
+}
+
+fn song_to_track_info(song: &SongRecord) -> TrackInfo {
+    TrackInfo {
+        path: song.path.clone(),
+        title: song.title.clone(),
+        artist: song.artist.clone(),
+        duration_secs: song.duration_secs,
+        external_file: false,
+    }
+}
+
+fn play_from_source(
+    library: &Rc<RefCell<Library>>,
+    runtime: &Rc<RefCell<AppRuntime>>,
+    engine: &Rc<PlaybackEngine>,
+    source: &str,
+    song_index: i32,
+) {
+    if song_index < 0 {
+        return;
+    }
+    let target_idx = song_index as usize;
+    let borrowed = library.borrow();
+    if borrowed.songs.get(target_idx).is_none() {
+        return;
+    }
+    let source_indices = {
+        let rt = runtime.borrow();
+        resolve_source_indices(source, borrowed.songs.len(), &rt)
+    };
+    let mut queue = Vec::with_capacity(source_indices.len());
+    let mut start_pos = None;
+    for idx in source_indices {
+        if let Some(song) = borrowed.songs.get(idx) {
+            if idx == target_idx && start_pos.is_none() {
+                start_pos = Some(queue.len());
+            }
+            queue.push(song_to_track_info(song));
+        }
+    }
+    if let Some(pos) = start_pos {
+        engine.play_queue(queue, pos);
+    } else if let Some(song) = borrowed.songs.get(target_idx) {
+        engine.play_queue(vec![song_to_track_info(song)], 0);
+    }
 }
 
 fn atmosphere_to_ui(state: &AppState) -> AtmosphereSettings {
@@ -2390,6 +2669,16 @@ fn build_album_rows_n(
     cols: usize,
     runtime: &mut AppRuntime,
 ) -> Vec<AlbumRowFive> {
+    let all_indices: Vec<usize> = (0..library.albums.len()).collect();
+    build_album_rows_for_indices(library, &all_indices, cols, runtime)
+}
+
+fn build_album_rows_for_indices(
+    library: &Library,
+    album_indices: &[usize],
+    cols: usize,
+    runtime: &mut AppRuntime,
+) -> Vec<AlbumRowFive> {
     let cols = cols.clamp(2, 5);
     let empty = AlbumGridItem {
         index: -1,
@@ -2400,18 +2689,17 @@ fn build_album_rows_n(
         has_real_cover: false,
     };
 
-    library
-        .albums
+    album_indices
         .chunks(cols)
-        .enumerate()
-        .map(|(chunk_idx, chunk)| {
-            let base = chunk_idx * cols;
+        .map(|chunk| {
             let mut make = |offset: usize| -> (bool, AlbumGridItem) {
-                match chunk.get(offset) {
-                    Some(album) => (
+                match chunk.get(offset).copied().and_then(|orig_idx| {
+                    library.albums.get(orig_idx).map(|album| (orig_idx, album))
+                }) {
+                    Some((orig_idx, album)) => (
                         true,
                         AlbumGridItem {
-                            index: (base + offset) as i32,
+                            index: orig_idx as i32,
                             title: album.title.as_str().into(),
                             artist: album.artist.as_str().into(),
                             song_count: album.song_indices.len() as i32,

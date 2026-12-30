@@ -7,9 +7,9 @@ import { AboutShowcase } from "about.slint";
 import { SettingsView, DuplicateRowItem, SongLyricItem } from "settings.slint";
 import {
     SongsView, AlbumsView, AlbumDetailView, ArtistsView, ArtistDetailView,
-    SearchView, RecentView, FavouritesView, PlaylistsView, AddToPlaylistModal,
+    FolderDetailView, SearchView, RecentView, FavouritesView, PlaylistsView, AddToPlaylistModal,
     SongRowItem, AlbumGridItem, AlbumRowFive, SongGridRowFive,
-    ArtistRowItem, PlaylistSummaryItem,
+    ArtistRowItem, FolderRowItem, PlaylistSummaryItem,
 } from "library.slint";
 import {
     NowPlayingView, LyricsEditorModal, ImportSongPickerModal,
@@ -20,7 +20,7 @@ import { AtmosphereEffect, AtmosphereSettings } from "beats_atmosphere.slint";
 export {
     Theme, TrackCardData, AlbumCardData, DuplicateRowItem, SongLyricItem,
     SongRowItem, AlbumGridItem, AlbumRowFive, SongGridRowFive,
-    ArtistRowItem, PlaylistSummaryItem, LyricLineItem, LyricPickerSong,
+    ArtistRowItem, FolderRowItem, PlaylistSummaryItem, LyricLineItem, LyricPickerSong,
     AtmosphereEffect, AtmosphereSettings,
 }
 
@@ -123,6 +123,7 @@ export component BeatsWindow inherits Window {
     in-out property <int> selected-swatch: 0;
     in-out property <int> lyrics-font-style: 0;
     in-out property <int> lyrics-font-percent: 145;
+    in-out property <int> lyrics-line-spacing: 100;
     in-out property <int> settings-spacing: 24;
     in-out property <AtmosphereSettings> atmosphere: {
         effect: AtmosphereEffect.none,
@@ -145,10 +146,29 @@ export component BeatsWindow inherits Window {
     in-out property <string> selected-album-artist: "";
     in-out property <image> selected-album-cover;
     in-out property <bool> selected-album-has-real-cover: false;
+    in-out property <string> album-back-nav: "albums";
+    in-out property <string> album-back-label: "Back to Albums";
     in-out property <[SongRowItem]> selected-album-songs;
     in-out property <string> selected-artist-name: "";
+    in-out property <string> artist-back-nav: "artists";
+    in-out property <string> artist-back-label: "Back to Artists";
     in-out property <[SongRowItem]> selected-artist-songs;
+    in-out property <string> selected-folder-name: "";
+    in-out property <string> selected-folder-rel-path: "";
+    in-out property <string> folder-back-nav: "search";
+    in-out property <string> folder-back-label: "Back to Search";
+    in-out property <[SongRowItem]> selected-folder-songs;
+    in-out property <int> search-active-tab: 0;
+    in-out property <int> search-song-count: 0;
+    in-out property <int> search-album-count: 0;
+    in-out property <int> search-artist-count: 0;
+    in-out property <int> search-folder-count: 0;
+    in-out property <int> search-recent-count: 0;
     in-out property <[SongRowItem]> search-results;
+    in-out property <[AlbumRowFive]> search-album-rows;
+    in-out property <[ArtistRowItem]> search-artist-rows;
+    in-out property <[FolderRowItem]> search-folder-rows;
+    in-out property <[SongRowItem]> search-recent-results;
     in-out property <[SongRowItem]> recent-rows;
     in-out property <[SongRowItem]> favourite-rows;
     in-out property <[PlaylistSummaryItem]> playlists;
@@ -172,6 +192,7 @@ export component BeatsWindow inherits Window {
     callback songs-filter-changed(int);
     callback lyrics-font-style-changed(int);
     callback lyrics-font-percent-changed(int);
+    callback lyrics-line-spacing-changed(int);
     callback match-album-art-changed(bool);
     callback accent-swatch-selected(int);
     callback now-playing-bg-changed(int);
@@ -180,8 +201,10 @@ export component BeatsWindow inherits Window {
     callback atmosphere-changed(AtmosphereSettings);
     callback play-library();
     callback play-track(int);
+    callback play-track-from(string, int);
     callback open-album(int);
     callback open-artist(int);
+    callback open-folder(int);
     callback open-now-playing();
     callback toggle-favourite();
     callback toggle-song-favourite(int);
@@ -257,6 +280,7 @@ export component BeatsWindow inherits Window {
                     sync-following <=> root.sync-following;
                     lyrics-font-style: root.lyrics-font-style;
                     lyrics-font-percent: root.lyrics-font-percent;
+                    lyrics-line-spacing: root.lyrics-line-spacing;
                     lyrics-layout: root.lyrics-layout;
                     atmosphere: root.atmosphere;
                     show-external-toast: root.show-external-toast;
@@ -287,8 +311,13 @@ export component BeatsWindow inherits Window {
                         root.active-nav = target;
                         root.navigate(target);
                     }
-                    play-track(id) => { root.play-track(id); }
-                    open-album(id) => { root.open-album(id); }
+                    play-recent-track(id) => { root.play-track-from("home-recent", id); }
+                    play-favourite-track(id) => { root.play-track-from("home-favourites", id); }
+                    open-album(id) => {
+                        root.album-back-nav = "home";
+                        root.album-back-label = "Back to Home";
+                        root.open-album(id);
+                    }
                 }
 
                 if root.active-nav == "songs" : SongsView {
@@ -300,7 +329,7 @@ export component BeatsWindow inherits Window {
                     filter-mode <=> root.songs-filter;
                     total-song-count: root.song-count;
                     grid-cols: root.grid-cols;
-                    play-song(idx) => { root.play-track(idx); }
+                    play-song(idx) => { root.play-track-from("songs", idx); }
                     toggle-favourite(idx) => { root.toggle-song-favourite(idx); }
                     add-to-playlist(idx) => { root.request-add-to-playlist(idx); }
                     filter-changed(mode) => { root.songs-filter-changed(mode); }
@@ -312,7 +341,11 @@ export component BeatsWindow inherits Window {
                     album-count: root.album-count;
                     grid-cols: root.grid-cols;
                     rows: root.album-rows;
-                    open-album(idx) => { root.open-album(idx); }
+                    open-album(idx) => {
+                        root.album-back-nav = "albums";
+                        root.album-back-label = "Back to Albums";
+                        root.open-album(idx);
+                    }
                 }
 
                 if root.active-nav == "album-detail" : AlbumDetailView {
@@ -320,11 +353,12 @@ export component BeatsWindow inherits Window {
                     height: parent.height;
                     album-title: root.selected-album-title;
                     album-artist: root.selected-album-artist;
+                    back-label: root.album-back-label;
                     album-cover: root.selected-album-cover;
                     album-has-real-cover: root.selected-album-has-real-cover;
                     songs: root.selected-album-songs;
-                    back => { root.active-nav = "albums"; }
-                    play-song(idx) => { root.play-track(idx); }
+                    back => { root.active-nav = root.album-back-nav; }
+                    play-song(idx) => { root.play-track-from("album-detail", idx); }
                     toggle-favourite(idx) => { root.toggle-song-favourite(idx); }
                     add-to-playlist(idx) => { root.request-add-to-playlist(idx); }
                 }
@@ -333,16 +367,34 @@ export component BeatsWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
                     artists: root.artist-rows;
-                    open-artist(idx) => { root.open-artist(idx); }
+                    open-artist(idx) => {
+                        root.artist-back-nav = "artists";
+                        root.artist-back-label = "Back to Artists";
+                        root.open-artist(idx);
+                    }
                 }
 
                 if root.active-nav == "artist-detail" : ArtistDetailView {
                     width: parent.width;
                     height: parent.height;
                     artist-name: root.selected-artist-name;
+                    back-label: root.artist-back-label;
                     songs: root.selected-artist-songs;
-                    back => { root.active-nav = "artists"; }
-                    play-song(idx) => { root.play-track(idx); }
+                    back => { root.active-nav = root.artist-back-nav; }
+                    play-song(idx) => { root.play-track-from("artist-detail", idx); }
+                    toggle-favourite(idx) => { root.toggle-song-favourite(idx); }
+                    add-to-playlist(idx) => { root.request-add-to-playlist(idx); }
+                }
+
+                if root.active-nav == "folder-detail" : FolderDetailView {
+                    width: parent.width;
+                    height: parent.height;
+                    folder-name: root.selected-folder-name;
+                    folder-rel-path: root.selected-folder-rel-path;
+                    back-label: root.folder-back-label;
+                    songs: root.selected-folder-songs;
+                    back => { root.active-nav = root.folder-back-nav; }
+                    play-song(idx) => { root.play-track-from("folder-detail", idx); }
                     toggle-favourite(idx) => { root.toggle-song-favourite(idx); }
                     add-to-playlist(idx) => { root.request-add-to-playlist(idx); }
                 }
@@ -351,8 +403,34 @@ export component BeatsWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
                     query: root.search-query;
-                    results: root.search-results;
-                    play-song(idx) => { root.play-track(idx); }
+                    active-tab <=> root.search-active-tab;
+                    grid-cols: root.grid-cols;
+                    song-count: root.search-song-count;
+                    album-count: root.search-album-count;
+                    artist-count: root.search-artist-count;
+                    folder-count: root.search-folder-count;
+                    recent-count: root.search-recent-count;
+                    song-results: root.search-results;
+                    album-rows: root.search-album-rows;
+                    artist-rows: root.search-artist-rows;
+                    folder-rows: root.search-folder-rows;
+                    recent-results: root.search-recent-results;
+                    play-song(source, idx) => { root.play-track-from(source, idx); }
+                    open-album(idx) => {
+                        root.album-back-nav = "search";
+                        root.album-back-label = "Back to Search";
+                        root.open-album(idx);
+                    }
+                    open-artist(idx) => {
+                        root.artist-back-nav = "search";
+                        root.artist-back-label = "Back to Search";
+                        root.open-artist(idx);
+                    }
+                    open-folder(idx) => {
+                        root.folder-back-nav = "search";
+                        root.folder-back-label = "Back to Search";
+                        root.open-folder(idx);
+                    }
                     toggle-favourite(idx) => { root.toggle-song-favourite(idx); }
                     add-to-playlist(idx) => { root.request-add-to-playlist(idx); }
                 }
@@ -361,7 +439,7 @@ export component BeatsWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
                     songs: root.recent-rows;
-                    play-song(idx) => { root.play-track(idx); }
+                    play-song(idx) => { root.play-track-from("recent", idx); }
                     toggle-favourite(idx) => { root.toggle-song-favourite(idx); }
                     add-to-playlist(idx) => { root.request-add-to-playlist(idx); }
                 }
@@ -370,7 +448,7 @@ export component BeatsWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
                     songs: root.favourite-rows;
-                    play-song(idx) => { root.play-track(idx); }
+                    play-song(idx) => { root.play-track-from("favourites", idx); }
                     toggle-favourite(idx) => { root.toggle-song-favourite(idx); }
                     add-to-playlist(idx) => { root.request-add-to-playlist(idx); }
                 }
@@ -388,7 +466,7 @@ export component BeatsWindow inherits Window {
                     create-playlist(name) => { root.create-playlist(name); }
                     rename-playlist(id, name) => { root.rename-playlist(id, name); }
                     delete-playlist(id) => { root.delete-playlist(id); }
-                    play-song(idx) => { root.play-track(idx); }
+                    play-song(idx) => { root.play-track-from("playlists", idx); }
                     toggle-favourite(idx) => { root.toggle-song-favourite(idx); }
                     remove-song(pl, idx) => { root.remove-song-from-playlist(pl, idx); }
                 }
@@ -419,6 +497,7 @@ export component BeatsWindow inherits Window {
                     duplicate-rows: root.duplicate-rows;
                     lyrics-font-style <=> root.lyrics-font-style;
                     lyrics-font-percent <=> root.lyrics-font-percent;
+                    lyrics-line-spacing <=> root.lyrics-line-spacing;
                     theme-style <=> root.theme-style;
                     match-album-art <=> root.match-album-art;
                     selected-swatch <=> root.selected-swatch;
@@ -438,6 +517,7 @@ export component BeatsWindow inherits Window {
                     request-keep-best => { root.delete-dupes-modal-open = true; }
                     lyrics-font-style-changed(style) => { root.lyrics-font-style-changed(style); }
                     lyrics-font-percent-changed(pct) => { root.lyrics-font-percent-changed(pct); }
+                    lyrics-line-spacing-changed(pct) => { root.lyrics-line-spacing-changed(pct); }
                     match-album-art-changed(enabled) => {
                         Theme.match-album-art = enabled;
                         root.match-album-art-changed(enabled);

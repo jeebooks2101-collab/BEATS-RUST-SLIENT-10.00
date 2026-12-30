@@ -25,6 +25,7 @@ enum Command {
     ToggleShuffle,
     CycleRepeat,
     SetQueue(Vec<TrackInfo>),
+    SetQueueAndPlay { tracks: Vec<TrackInfo>, start_index: usize },
     Stop,
     Shutdown,
 }
@@ -73,6 +74,13 @@ impl PlaybackEngine {
 
     pub fn set_queue(&self, tracks: Vec<TrackInfo>) {
         let _ = self.tx.send(Command::SetQueue(tracks));
+    }
+
+    pub fn play_queue(&self, tracks: Vec<TrackInfo>, start_index: usize) {
+        let _ = self.tx.send(Command::SetQueueAndPlay {
+            tracks,
+            start_index,
+        });
     }
 
     pub fn toggle_play_pause(&self) {
@@ -206,9 +214,12 @@ fn run_worker(rx: Receiver<Command>, snapshot: Arc<Mutex<PlaybackSnapshot>>) {
                     Command::PlayTrack { track } => {
                         if let Some(pos) = transport.queue.iter().position(|t| t.path == track.path) {
                             transport.current_index = Some(pos);
+                            transport.mark_played(pos);
                         } else {
                             transport.queue.push(track.clone());
-                            transport.current_index = Some(transport.queue.len() - 1);
+                            let pos = transport.queue.len() - 1;
+                            transport.current_index = Some(pos);
+                            transport.mark_played(pos);
                         }
                         load_track(
                             track,
@@ -223,12 +234,26 @@ fn run_worker(rx: Receiver<Command>, snapshot: Arc<Mutex<PlaybackSnapshot>>) {
                         );
                     }
                     Command::SetQueue(tracks) => {
-                        transport.queue = tracks;
-                        transport.current_index = if transport.queue.is_empty() {
-                            None
-                        } else {
-                            Some(0)
-                        };
+                        transport.set_queue(tracks, None);
+                    }
+                    Command::SetQueueAndPlay {
+                        tracks,
+                        start_index,
+                    } => {
+                        if let Some(track) = tracks.get(start_index).cloned() {
+                            transport.set_queue(tracks, Some(start_index));
+                            load_track(
+                                track,
+                                &mut device_sink,
+                                &mut player,
+                                &mut status,
+                                &mut current_track,
+                                &mut position_secs,
+                                &mut duration_secs,
+                                &mut last_error,
+                                transport.effective_volume(),
+                            );
+                        }
                     }
                     Command::TogglePlayPause => match status {
                         PlaybackStatus::Playing => {
@@ -319,6 +344,12 @@ fn run_worker(rx: Receiver<Command>, snapshot: Arc<Mutex<PlaybackSnapshot>>) {
                                     transport.effective_volume(),
                                 );
                             }
+                        } else {
+                            if let Some(p) = player.as_ref() {
+                                p.clear();
+                            }
+                            status = PlaybackStatus::Stopped;
+                            position_secs = 0.0;
                         }
                     }
                     Command::Previous => {
@@ -330,6 +361,7 @@ fn run_worker(rx: Receiver<Command>, snapshot: Arc<Mutex<PlaybackSnapshot>>) {
                             }
                         } else if let Some(idx) = transport.prev_index_manual() {
                             transport.current_index = Some(idx);
+                            transport.mark_played(idx);
                             if let Some(track) = transport.queue.get(idx).cloned() {
                                 load_track(
                                     track,

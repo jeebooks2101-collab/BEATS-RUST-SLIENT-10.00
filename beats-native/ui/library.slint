@@ -57,6 +57,13 @@ export struct ArtistRowItem {
     song-count: int,
 }
 
+export struct FolderRowItem {
+    index: int,
+    name: string,
+    rel-path: string,
+    song-count: int,
+}
+
 export struct PlaylistSummaryItem {
     id: string,
     name: string,
@@ -1138,6 +1145,7 @@ export component AlbumsView inherits Rectangle {
 export component AlbumDetailView inherits Rectangle {
     in property <string> album-title;
     in property <string> album-artist;
+    in property <string> back-label: "Back to Albums";
     in property <image> album-cover;
     in property <bool> album-has-real-cover: false;
     in property <[SongRowItem]> songs;
@@ -1158,7 +1166,7 @@ export component AlbumDetailView inherits Rectangle {
         HorizontalLayout {
             alignment: start;
             BackPillButton {
-                label: "Back to Albums";
+                label: root.back-label;
                 clicked => { root.back(); }
             }
         }
@@ -1359,6 +1367,7 @@ export component ArtistsView inherits Rectangle {
 
 export component ArtistDetailView inherits Rectangle {
     in property <string> artist-name;
+    in property <string> back-label: "Back to Artists";
     in property <[SongRowItem]> songs;
     callback back();
     callback play-song(int);
@@ -1377,7 +1386,7 @@ export component ArtistDetailView inherits Rectangle {
         HorizontalLayout {
             alignment: start;
             BackPillButton {
-                label: "Back to Artists";
+                label: root.back-label;
                 clicked => { root.back(); }
             }
         }
@@ -1432,12 +1441,77 @@ export component ArtistDetailView inherits Rectangle {
     }
 }
 
+component SearchTabButton inherits Rectangle {
+    in property <string> label;
+    in property <int> count: 0;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: Theme.search-tab-height;
+    width: tab-row.preferred-width;
+    background: transparent;
+
+    tab-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    tab-row := HorizontalLayout {
+        padding-left: 2px;
+        padding-right: 2px;
+        padding-bottom: Theme.search-tab-underline-height;
+        alignment: center;
+
+        Text {
+            text: "\{root.label} \{root.count}";
+            font-size: Theme.text-body;
+            font-weight: root.active ? 700 : 500;
+            color: root.active
+                ? Theme.accent
+                : (tab-touch.has-hover ? Theme.text-primary : Theme.text-secondary);
+            vertical-alignment: center;
+        }
+    }
+
+    if root.active : Rectangle {
+        x: 0px;
+        y: parent.height - Theme.search-tab-underline-height;
+        width: parent.width;
+        height: Theme.search-tab-underline-height;
+        background: Theme.accent;
+    }
+}
+
 export component SearchView inherits Rectangle {
     in property <string> query;
-    in property <[SongRowItem]> results;
-    callback play-song(int);
+    in-out property <int> active-tab: 0; // 0=Songs, 1=Albums, 2=Artists, 3=Folders, 4=Recently Played
+    in property <int> grid-cols: 4;
+    in property <int> song-count: 0;
+    in property <int> album-count: 0;
+    in property <int> artist-count: 0;
+    in property <int> folder-count: 0;
+    in property <int> recent-count: 0;
+    in property <[SongRowItem]> song-results;
+    in property <[AlbumRowFive]> album-rows;
+    in property <[ArtistRowItem]> artist-rows;
+    in property <[FolderRowItem]> folder-rows;
+    in property <[SongRowItem]> recent-results;
+    callback tab-changed(int);
+    callback play-song(string, int);
+    callback open-album(int);
+    callback open-artist(int);
+    callback open-folder(int);
     callback toggle-favourite(int);
     callback add-to-playlist(int);
+
+    property <int> col-count: max(2, min(5, root.grid-cols));
+    property <length> card-gap: 16px;
+    property <int> active-count:
+        root.active-tab == 0 ? root.song-count
+        : root.active-tab == 1 ? root.album-count
+        : root.active-tab == 2 ? root.artist-count
+        : root.active-tab == 3 ? root.folder-count
+        : root.recent-count;
 
     background: transparent;
 
@@ -1459,15 +1533,80 @@ export component SearchView inherits Rectangle {
             }
 
             Text {
-                text: root.results.length == 1
+                text: root.active-count == 1
                     ? "1 result for '\{root.query}'"
-                    : "\{root.results.length} results for '\{root.query}'";
+                    : "\{root.active-count} results for '\{root.query}'";
                 font-size: Theme.text-body;
                 color: Theme.text-secondary;
             }
         }
 
-        if root.results.length == 0 : Rectangle {
+        // Tabs: Songs, Albums, Artists, Folders, Recently Played (accent text + underline only)
+        Rectangle {
+            height: Theme.search-tab-height;
+            background: transparent;
+
+            HorizontalLayout {
+                spacing: Theme.search-tab-spacing;
+                alignment: start;
+
+                SearchTabButton {
+                    label: "Songs";
+                    count: root.song-count;
+                    active: root.active-tab == 0;
+                    clicked => {
+                        root.active-tab = 0;
+                        root.tab-changed(0);
+                    }
+                }
+                SearchTabButton {
+                    label: "Albums";
+                    count: root.album-count;
+                    active: root.active-tab == 1;
+                    clicked => {
+                        root.active-tab = 1;
+                        root.tab-changed(1);
+                    }
+                }
+                SearchTabButton {
+                    label: "Artists";
+                    count: root.artist-count;
+                    active: root.active-tab == 2;
+                    clicked => {
+                        root.active-tab = 2;
+                        root.tab-changed(2);
+                    }
+                }
+                SearchTabButton {
+                    label: "Folders";
+                    count: root.folder-count;
+                    active: root.active-tab == 3;
+                    clicked => {
+                        root.active-tab = 3;
+                        root.tab-changed(3);
+                    }
+                }
+                SearchTabButton {
+                    label: "Recently Played";
+                    count: root.recent-count;
+                    active: root.active-tab == 4;
+                    clicked => {
+                        root.active-tab = 4;
+                        root.tab-changed(4);
+                    }
+                }
+            }
+
+            Rectangle {
+                x: 0px;
+                y: parent.height - 1px;
+                width: parent.width;
+                height: 1px;
+                background: Theme.border-subtle;
+            }
+        }
+
+        if root.active-count == 0 : Rectangle {
             height: 110px;
             border-radius: Theme.radius-card;
             background: Theme.bg-card;
@@ -1485,7 +1624,8 @@ export component SearchView inherits Rectangle {
             }
         }
 
-        if root.results.length > 0 : Rectangle {
+        // Tab 0: Songs
+        if root.active-tab == 0 && root.song-count > 0 : Rectangle {
             vertical-stretch: 1;
             border-radius: Theme.radius-card;
             background: Theme.bg-card;
@@ -1495,16 +1635,335 @@ export component SearchView inherits Rectangle {
 
             VerticalLayout {
                 SongListHeader {
-                    row-width: search-list.visible-width;
+                    row-width: search-songs-list.visible-width;
                 }
 
-                search-list := ListView {
+                search-songs-list := ListView {
                     vertical-stretch: 1;
 
-                    for item[idx] in root.results : SongRow {
+                    for item[idx] in root.song-results : SongRow {
                         width: parent.width;
                         item: item;
-                        show-divider: idx + 1 < root.results.length;
+                        show-divider: idx + 1 < root.song-results.length;
+                        clicked => { root.play-song("search-songs", item.index); }
+                        toggle-favourite => { root.toggle-favourite(item.index); }
+                        add-to-playlist => { root.add-to-playlist(item.index); }
+                    }
+                }
+            }
+        }
+
+        // Tab 1: Albums (same uniform card grid as Albums screen)
+        if root.active-tab == 1 && root.album-count > 0 : ListView {
+            vertical-stretch: 1;
+
+            for row in root.album-rows : search-album-row := Rectangle {
+                property <length> card-w: max(120px, (self.width - root.card-gap * (root.col-count - 1) - 12px) / root.col-count);
+                property <length> card-h: self.card-w + 80px;
+
+                width: parent.width;
+                height: self.card-h + 16px;
+                background: transparent;
+
+                if row.has-0 : UniformAlbumCard {
+                    x: 0px;
+                    y: 0px;
+                    width: search-album-row.card-w;
+                    height: search-album-row.card-h;
+                    album: row.item-0;
+                    clicked => { root.open-album(row.item-0.index); }
+                }
+                if row.has-1 : UniformAlbumCard {
+                    x: (search-album-row.card-w + root.card-gap) * 1;
+                    y: 0px;
+                    width: search-album-row.card-w;
+                    height: search-album-row.card-h;
+                    album: row.item-1;
+                    clicked => { root.open-album(row.item-1.index); }
+                }
+                if row.has-2 && root.col-count >= 3 : UniformAlbumCard {
+                    x: (search-album-row.card-w + root.card-gap) * 2;
+                    y: 0px;
+                    width: search-album-row.card-w;
+                    height: search-album-row.card-h;
+                    album: row.item-2;
+                    clicked => { root.open-album(row.item-2.index); }
+                }
+                if row.has-3 && root.col-count >= 4 : UniformAlbumCard {
+                    x: (search-album-row.card-w + root.card-gap) * 3;
+                    y: 0px;
+                    width: search-album-row.card-w;
+                    height: search-album-row.card-h;
+                    album: row.item-3;
+                    clicked => { root.open-album(row.item-3.index); }
+                }
+                if row.has-4 && root.col-count >= 5 : UniformAlbumCard {
+                    x: (search-album-row.card-w + root.card-gap) * 4;
+                    y: 0px;
+                    width: search-album-row.card-w;
+                    height: search-album-row.card-h;
+                    album: row.item-4;
+                    clicked => { root.open-album(row.item-4.index); }
+                }
+            }
+        }
+
+        // Tab 2: Artists
+        if root.active-tab == 2 && root.artist-count > 0 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            clip: true;
+
+            ListView {
+                vertical-stretch: 1;
+
+                for artist[idx] in root.artist-rows : Rectangle {
+                    width: parent.width;
+                    height: 52px;
+                    background: sr-artist-touch.has-hover ? Theme.bg-surface-hover : transparent;
+
+                    sr-artist-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.open-artist(artist.index); }
+                    }
+
+                    Rectangle {
+                        x: 18px;
+                        y: 0px;
+                        width: max(80px, parent.width - 132px);
+                        height: parent.height;
+                        clip: true;
+
+                        Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: artist.name;
+                            font-size: Theme.text-body;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+
+                    Rectangle {
+                        x: max(18px, parent.width - 102px);
+                        y: 0px;
+                        width: 84px;
+                        height: parent.height;
+                        clip: true;
+
+                        Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: artist.song-count == 1 ? "1 song" : "\{artist.song-count} songs";
+                            font-size: Theme.text-card-sub;
+                            color: Theme.text-muted;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+
+                    if idx + 1 < root.artist-rows.length : Rectangle {
+                        x: 18px;
+                        y: parent.height - 1px;
+                        width: max(0px, parent.width - 36px);
+                        height: 1px;
+                        background: Theme.border-subtle;
+                    }
+                }
+            }
+        }
+
+        // Tab 3: Folders
+        if root.active-tab == 3 && root.folder-count > 0 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            clip: true;
+
+            ListView {
+                vertical-stretch: 1;
+
+                for folder[idx] in root.folder-rows : Rectangle {
+                    width: parent.width;
+                    height: Theme.folder-row-height;
+                    background: sr-folder-touch.has-hover ? Theme.bg-surface-hover : transparent;
+
+                    sr-folder-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.open-folder(folder.index); }
+                    }
+
+                    Rectangle {
+                        x: 18px;
+                        y: 0px;
+                        width: max(80px, parent.width - 132px);
+                        height: parent.height;
+                        clip: true;
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+
+                            Text {
+                                text: folder.name;
+                                font-size: Theme.text-body;
+                                font-weight: 700;
+                                color: Theme.text-primary;
+                                overflow: elide;
+                            }
+
+                            Text {
+                                text: folder.rel-path;
+                                font-size: Theme.text-caption;
+                                color: Theme.text-muted;
+                                overflow: elide;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        x: max(18px, parent.width - 102px);
+                        y: 0px;
+                        width: 84px;
+                        height: parent.height;
+                        clip: true;
+
+                        Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: folder.song-count == 1 ? "1 song" : "\{folder.song-count} songs";
+                            font-size: Theme.text-card-sub;
+                            color: Theme.text-muted;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+
+                    if idx + 1 < root.folder-rows.length : Rectangle {
+                        x: 18px;
+                        y: parent.height - 1px;
+                        width: max(0px, parent.width - 36px);
+                        height: 1px;
+                        background: Theme.border-subtle;
+                    }
+                }
+            }
+        }
+
+        // Tab 4: Recently Played
+        if root.active-tab == 4 && root.recent-count > 0 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            clip: true;
+
+            VerticalLayout {
+                SongListHeader {
+                    row-width: search-recent-list.visible-width;
+                }
+
+                search-recent-list := ListView {
+                    vertical-stretch: 1;
+
+                    for item[idx] in root.recent-results : SongRow {
+                        width: parent.width;
+                        item: item;
+                        show-divider: idx + 1 < root.recent-results.length;
+                        clicked => { root.play-song("search-recent", item.index); }
+                        toggle-favourite => { root.toggle-favourite(item.index); }
+                        add-to-playlist => { root.add-to-playlist(item.index); }
+                    }
+                }
+            }
+        }
+
+        if root.active-count == 0 : Rectangle { vertical-stretch: 1; }
+    }
+}
+
+export component FolderDetailView inherits Rectangle {
+    in property <string> folder-name;
+    in property <string> folder-rel-path;
+    in property <string> back-label: "Back to Search";
+    in property <[SongRowItem]> songs;
+    callback back();
+    callback play-song(int);
+    callback toggle-favourite(int);
+    callback add-to-playlist(int);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding-top: 24px;
+        padding-bottom: 20px;
+        padding-left: 28px;
+        padding-right: 28px;
+        spacing: 16px;
+
+        HorizontalLayout {
+            alignment: start;
+            BackPillButton {
+                label: root.back-label;
+                clicked => { root.back(); }
+            }
+        }
+
+        VerticalLayout {
+            spacing: 4px;
+
+            Text {
+                text: root.folder-name;
+                font-size: Theme.text-page-title;
+                font-weight: 800;
+                color: Theme.text-primary;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.folder-rel-path;
+                font-size: Theme.text-body;
+                color: Theme.text-secondary;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.songs.length == 1 ? "1 song" : "\{root.songs.length} songs";
+                font-size: Theme.text-body;
+                color: Theme.text-muted;
+            }
+        }
+
+        if root.songs.length > 0 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            clip: true;
+
+            VerticalLayout {
+                SongListHeader {
+                    row-width: folder-songs-list.visible-width;
+                }
+
+                folder-songs-list := ListView {
+                    vertical-stretch: 1;
+
+                    for item[idx] in root.songs : SongRow {
+                        width: parent.width;
+                        item: item;
+                        show-divider: idx + 1 < root.songs.length;
                         clicked => { root.play-song(item.index); }
                         toggle-favourite => { root.toggle-favourite(item.index); }
                         add-to-playlist => { root.add-to-playlist(item.index); }
@@ -1513,7 +1972,7 @@ export component SearchView inherits Rectangle {
             }
         }
 
-        if root.results.length == 0 : Rectangle { vertical-stretch: 1; }
+        if root.songs.length == 0 : Rectangle { vertical-stretch: 1; }
     }
 }
 

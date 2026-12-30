@@ -1,5 +1,6 @@
 //! Pure playback state machine, queue logic, and formatting helpers.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,7 +69,7 @@ impl Default for PlaybackSnapshot {
     }
 }
 
-/// Pure deterministic queue/transport state transitions.
+/// Pure queue/transport state transitions (in-memory only).
 #[derive(Debug, Clone)]
 pub struct TransportState {
     pub queue: Vec<TrackInfo>,
@@ -77,6 +78,8 @@ pub struct TransportState {
     pub repeat: RepeatMode,
     pub volume: f32,
     pub muted: bool,
+    pub played_in_cycle: BTreeSet<usize>,
+    pub rng_state: u64,
 }
 
 impl Default for TransportState {
@@ -88,6 +91,8 @@ impl Default for TransportState {
             repeat: RepeatMode::Off,
             volume: 0.85,
             muted: false,
+            played_in_cycle: BTreeSet::new(),
+            rng_state: default_rng_seed(),
         }
     }
 }
@@ -112,15 +117,41 @@ impl TransportState {
         self.muted = !self.muted;
     }
 
+    pub fn set_queue(&mut self, tracks: Vec<TrackInfo>, start_index: Option<usize>) {
+        self.queue = tracks;
+        self.played_in_cycle.clear();
+        if self.queue.is_empty() {
+            self.current_index = None;
+        } else {
+            let idx = start_index.unwrap_or(0).min(self.queue.len() - 1);
+            self.current_index = Some(idx);
+            self.played_in_cycle.insert(idx);
+        }
+    }
+
+    pub fn mark_played(&mut self, idx: usize) {
+        if idx < self.queue.len() {
+            self.played_in_cycle.insert(idx);
+        }
+    }
+
     pub fn toggle_shuffle(&mut self) {
         self.shuffle = !self.shuffle;
+        self.played_in_cycle.clear();
+        if self.shuffle {
+            if let Some(idx) = self.current_index {
+                if idx < self.queue.len() {
+                    self.played_in_cycle.insert(idx);
+                }
+            }
+        }
     }
 
     pub fn cycle_repeat(&mut self) {
         self.repeat = self.repeat.next();
     }
 
-    pub fn next_index_on_end(&self) -> Option<usize> {
+    pub fn next_index_on_end(&mut self) -> Option<usize> {
         let len = self.queue.len();
         if len == 0 {
             return None;
@@ -132,31 +163,47 @@ impl TransportState {
         }
 
         if self.shuffle && len > 1 {
-            return Some(deterministic_shuffle_step(current, len));
+            return self.pick_next_shuffle_index(current);
         }
 
         if current + 1 < len {
-            Some(current + 1)
+            let next = current + 1;
+            self.played_in_cycle.insert(next);
+            Some(next)
         } else if self.repeat == RepeatMode::All {
+            self.played_in_cycle.clear();
+            self.played_in_cycle.insert(0);
             Some(0)
         } else {
             None
         }
     }
 
-    pub fn next_index_manual(&self) -> Option<usize> {
+    pub fn next_index_manual(&mut self) -> Option<usize> {
         let len = self.queue.len();
         if len == 0 {
             return None;
         }
         let current = self.current_index.unwrap_or(0);
-        if self.shuffle && len > 1 {
-            return Some(deterministic_shuffle_step(current, len));
+
+        if self.repeat == RepeatMode::One {
+            return Some(current);
         }
+
+        if self.shuffle && len > 1 {
+            return self.pick_next_shuffle_index(current);
+        }
+
         if current + 1 < len {
-            Some(current + 1)
-        } else {
+            let next = current + 1;
+            self.played_in_cycle.insert(next);
+            Some(next)
+        } else if self.repeat == RepeatMode::All {
+            self.played_in_cycle.clear();
+            self.played_in_cycle.insert(0);
             Some(0)
+        } else {
+            None
         }
     }
 
@@ -166,22 +213,73 @@ impl TransportState {
             return None;
         }
         let current = self.current_index.unwrap_or(0);
+        if self.repeat == RepeatMode::One {
+            return Some(current);
+        }
         if current > 0 {
             Some(current - 1)
         } else {
             Some(len - 1)
         }
     }
+
+    /// Picks a random unplayed index from the current shuffle cycle.
+    /// When all tracks in the cycle have played, starts a new cycle (avoiding an
+    /// immediate back-to-back repeat of `current` when `queue.len() > 1`).
+    fn pick_next_shuffle_index(&mut self, current: usize) -> Option<usize> {
+        let len = self.queue.len();
+        if len == 0 {
+            return None;
+        }
+        if len == 1 {
+            self.played_in_cycle.insert(0);
+            return Some(0);
+        }
+
+        if current < len {
+            self.played_in_cycle.insert(current);
+        }
+
+        let mut unplayed: Vec<usize> = (0..len)
+            .filter(|i| !self.played_in_cycle.contains(i))
+            .collect();
+
+        if unplayed.is_empty() {
+            self.played_in_cycle.clear();
+            unplayed = (0..len).filter(|&i| i != current).collect();
+        }
+
+        let pick = (next_random_u64(&mut self.rng_state) as usize) % unplayed.len();
+        let next = unplayed[pick];
+        self.played_in_cycle.insert(next);
+        Some(next)
+    }
 }
 
-fn deterministic_shuffle_step(current: usize, len: usize) -> usize {
-    let step = (len / 2).max(1);
-    let candidate = (current + step) % len;
-    if candidate == current {
-        (current + 1) % len
+fn default_rng_seed() -> u64 {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0x9E37_79B9_7F4A_7C15);
+    let seed = nanos ^ ((std::process::id() as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9));
+    if seed == 0 {
+        0xD1B5_4A32_D192_ED03
     } else {
-        candidate
+        seed
     }
+}
+
+fn next_random_u64(state: &mut u64) -> u64 {
+    let mut x = if *state == 0 {
+        0xD1B5_4A32_D192_ED03
+    } else {
+        *state
+    };
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    *state = x;
+    x
 }
 
 /// Clamp a requested seek timestamp to `[0.0, duration_secs]`.
@@ -279,12 +377,89 @@ mod tests {
 
     #[test]
     fn shuffle_picks_different_track_when_possible() {
-        let state = TransportState {
+        let mut state = TransportState {
             queue: vec![sample_track("a"), sample_track("b"), sample_track("c")],
             current_index: Some(0),
             shuffle: true,
+            rng_state: 42,
             ..Default::default()
         };
         assert_ne!(state.next_index_manual(), Some(0));
+    }
+
+    #[test]
+    fn album_queue_next_respects_repeat_off_all_and_one() {
+        let album = vec![sample_track("t1"), sample_track("t2"), sample_track("t3")];
+        let mut state = TransportState {
+            rng_state: 99,
+            ..Default::default()
+        };
+        state.set_queue(album, Some(0));
+        assert_eq!(state.queue.len(), 3);
+        assert_eq!(state.current_index, Some(0));
+
+        // Repeat Off: advances within album and stops at last track.
+        let second = state.next_index_manual();
+        assert_eq!(second, Some(1));
+        state.current_index = second;
+
+        let third = state.next_index_manual();
+        assert_eq!(third, Some(2));
+        state.current_index = third;
+
+        assert_eq!(state.next_index_manual(), None);
+        assert_eq!(state.next_index_on_end(), None);
+
+        // Repeat All: wraps back to track 0 of the same album.
+        state.repeat = RepeatMode::All;
+        assert_eq!(state.next_index_manual(), Some(0));
+        assert_eq!(state.next_index_on_end(), Some(0));
+
+        // Repeat One: repeats current track in every mode (manual, auto, shuffle).
+        state.repeat = RepeatMode::One;
+        state.current_index = Some(2);
+        assert_eq!(state.next_index_manual(), Some(2));
+        assert_eq!(state.next_index_on_end(), Some(2));
+        state.shuffle = true;
+        assert_eq!(state.next_index_manual(), Some(2));
+        assert_eq!(state.next_index_on_end(), Some(2));
+    }
+
+    #[test]
+    fn shuffle_plays_every_track_once_before_repeat_across_two_cycles() {
+        let queue_len = 6;
+        let queue: Vec<TrackInfo> = (0..queue_len)
+            .map(|i| sample_track(&format!("track_{i}")))
+            .collect();
+        let mut state = TransportState {
+            rng_state: 0x1234_5678_9ABC_DEF0,
+            ..Default::default()
+        };
+        state.set_queue(queue, Some(2));
+        state.toggle_shuffle();
+
+        // Cycle 1: starting track (2) plus 5 remaining must cover all 6 uniquely.
+        let mut cycle1 = vec![state.current_index.unwrap()];
+        for _ in 1..queue_len {
+            let next = state.next_index_on_end().expect("next shuffle track");
+            state.current_index = Some(next);
+            cycle1.push(next);
+        }
+        let set1: BTreeSet<usize> = cycle1.iter().copied().collect();
+        assert_eq!(cycle1.len(), queue_len);
+        assert_eq!(set1.len(), queue_len, "cycle 1 repeated a track: {cycle1:?}");
+
+        // Cycle 2: next pick starts a fresh cycle with no immediate repeat and covers all 6 uniquely.
+        let mut cycle2 = Vec::with_capacity(queue_len);
+        let prev_end = *cycle1.last().unwrap();
+        for _ in 0..queue_len {
+            let next = state.next_index_on_end().expect("next shuffle track cycle 2");
+            state.current_index = Some(next);
+            cycle2.push(next);
+        }
+        assert_ne!(cycle2[0], prev_end, "cycle 2 should not immediately repeat last track");
+        let set2: BTreeSet<usize> = cycle2.iter().copied().collect();
+        assert_eq!(cycle2.len(), queue_len);
+        assert_eq!(set2.len(), queue_len, "cycle 2 repeated a track: {cycle2:?}");
     }
 }

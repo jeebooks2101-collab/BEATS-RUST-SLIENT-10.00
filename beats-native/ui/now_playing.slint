@@ -97,6 +97,7 @@ export component NowPlayingView inherits Rectangle {
     in-out property <bool> sync-following: true;
     in property <int> lyrics-font-style: 0;
     in property <int> lyrics-font-percent: 145;
+    in property <int> lyrics-line-spacing: 100;
     in property <int> lyrics-layout: 0; // 0 = cover, 1 = centre
     in property <AtmosphereSettings> atmosphere: {
         effect: AtmosphereEffect.none,
@@ -117,17 +118,18 @@ export component NowPlayingView inherits Rectangle {
 
     property <bool> is-centre-layout: root.lyrics-layout == 1;
     property <float> row-scale: max(1.0, root.lyrics-font-percent / 145.0);
+    property <float> spacing-scale: max(1.0, min(2.5, root.lyrics-line-spacing / 100.0));
     property <length> last-auto-y: 0px;
     property <bool> auto-scroll-guard: false;
     // Real middle of the active row, reported by the row itself (wrapped rows differ in height)
     property <length> active-row-center: 0px;
     property <length> row-height: (root.is-centre-layout
         ? Theme.np-lyric-centre-row-height
-        : Theme.np-lyric-row-height) * root.row-scale;
+        : Theme.np-lyric-row-height) * root.row-scale * root.spacing-scale;
     property <length> active-row-height: (root.is-centre-layout
         ? Theme.np-lyric-centre-active-row-height
-        : Theme.np-lyric-active-row-height) * root.row-scale;
-    property <length> row-v-padding: Theme.np-lyric-row-v-padding * root.row-scale;
+        : Theme.np-lyric-active-row-height) * root.row-scale * root.spacing-scale;
+    property <length> row-v-padding: Theme.np-lyric-row-v-padding * root.row-scale * root.spacing-scale;
 
     function apply-scroll-center() {
         if (root.sync-following && root.active-lyric-index >= 0 && root.lyrics-lines.length > 0 && lyrics-list.visible-height > 0px) {
@@ -167,6 +169,12 @@ export component NowPlayingView inherits Rectangle {
     }
 
     changed lyrics-font-percent => {
+        if (root.sync-following && root.active-lyric-index >= 0) {
+            root.center-active-lyric();
+        }
+    }
+
+    changed lyrics-line-spacing => {
         if (root.sync-following && root.active-lyric-index >= 0) {
             root.center-active-lyric();
         }

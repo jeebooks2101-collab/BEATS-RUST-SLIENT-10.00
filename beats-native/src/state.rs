@@ -14,6 +14,9 @@ pub const MAX_FONT_STYLE_INDEX: u8 = 5;
 pub const MIN_FONT_PERCENT: u16 = 80;
 pub const MAX_FONT_PERCENT: u16 = 400;
 pub const DEFAULT_FONT_PERCENT: u16 = 145;
+pub const MIN_LINE_SPACING_PERCENT: u16 = 100;
+pub const MAX_LINE_SPACING_PERCENT: u16 = 250;
+pub const DEFAULT_LINE_SPACING_PERCENT: u16 = 100;
 pub const MIN_SETTINGS_SPACING: u16 = 8;
 pub const MAX_SETTINGS_SPACING: u16 = 64;
 pub const DEFAULT_SETTINGS_SPACING: u16 = 24;
@@ -198,6 +201,7 @@ pub struct AppState {
     pub lyrics_layout: LyricsLayout,
     pub lyrics_font_style: u8,
     pub lyrics_font_percent: u16,
+    pub lyrics_line_spacing: u16,
     pub settings_spacing: u16,
     pub atmosphere_effect: AtmosphereEffectMode,
     pub atmosphere_zoom_enabled: bool,
@@ -221,6 +225,7 @@ impl Default for AppState {
             lyrics_layout: LyricsLayout::Cover,
             lyrics_font_style: 0,
             lyrics_font_percent: DEFAULT_FONT_PERCENT,
+            lyrics_line_spacing: DEFAULT_LINE_SPACING_PERCENT,
             settings_spacing: DEFAULT_SETTINGS_SPACING,
             atmosphere_effect: AtmosphereEffectMode::None,
             atmosphere_zoom_enabled: true,
@@ -243,6 +248,9 @@ impl AppState {
         self.lyrics_font_percent = self
             .lyrics_font_percent
             .clamp(MIN_FONT_PERCENT, MAX_FONT_PERCENT);
+        self.lyrics_line_spacing = self
+            .lyrics_line_spacing
+            .clamp(MIN_LINE_SPACING_PERCENT, MAX_LINE_SPACING_PERCENT);
         self.settings_spacing = self
             .settings_spacing
             .clamp(MIN_SETTINGS_SPACING, MAX_SETTINGS_SPACING);
@@ -462,6 +470,7 @@ mod tests {
             lyrics_layout: LyricsLayout::Centre,
             lyrics_font_style: 4,
             lyrics_font_percent: 135,
+            lyrics_line_spacing: 160,
             settings_spacing: 32,
             atmosphere_effect: AtmosphereEffectMode::Fireflies,
             atmosphere_zoom_enabled: false,
@@ -499,6 +508,7 @@ mod tests {
         assert_eq!(loaded.lyrics_layout, LyricsLayout::Cover);
         assert_eq!(loaded.lyrics_font_style, 0);
         assert_eq!(loaded.lyrics_font_percent, DEFAULT_FONT_PERCENT);
+        assert_eq!(loaded.lyrics_line_spacing, DEFAULT_LINE_SPACING_PERCENT);
         assert_eq!(loaded.settings_spacing, DEFAULT_SETTINGS_SPACING);
         assert_eq!(loaded.atmosphere_effect, AtmosphereEffectMode::None);
         assert!(loaded.atmosphere_zoom_enabled);
@@ -758,5 +768,58 @@ mod tests {
         let fallback = AppState::load_from_path(&path);
         assert_eq!(fallback.atmosphere_effect, AtmosphereEffectMode::None);
         assert_eq!(fallback.atmosphere_intensity_pct, MIN_ATMOSPHERE_INTENSITY_PCT);
+    }
+
+    #[test]
+    fn lyrics_line_spacing_defaults_clamps_round_trips_and_preserves_font_fields() {
+        let dir = TempDir::new("line_spacing");
+        let path = dir.path.join("state.json");
+
+        // Missing field loads as 100 and leaves other fields intact.
+        fs::write(
+            &path,
+            br#"{"lyrics_font_style":3,"lyrics_font_percent":200}"#,
+        )
+        .expect("write missing line spacing json");
+        let loaded_missing = AppState::load_from_path(&path);
+        assert_eq!(loaded_missing.lyrics_line_spacing, 100);
+        assert_eq!(loaded_missing.lyrics_font_style, 3);
+        assert_eq!(loaded_missing.lyrics_font_percent, 200);
+
+        // Below 100 clamps to 100; above 250 clamps to 250.
+        for (raw, expected) in [
+            (0u16, 100u16),
+            (50, 100),
+            (99, 100),
+            (100, 100),
+            (130, 130),
+            (170, 170),
+            (220, 220),
+            (250, 250),
+            (251, 250),
+            (999, 250),
+        ] {
+            let json = format!(r#"{{"lyrics_line_spacing":{raw}}}"#);
+            fs::write(&path, json).expect("write clamping json");
+            assert_eq!(AppState::load_from_path(&path).lyrics_line_spacing, expected);
+        }
+
+        // Saved 160 round-trips and does not alter font percent or font style.
+        let mut state = AppState {
+            lyrics_font_style: 4,
+            lyrics_font_percent: 185,
+            lyrics_line_spacing: 160,
+            ..AppState::default()
+        };
+        state.save_to_path(&path).expect("save line spacing state");
+        let reloaded = AppState::load_from_path(&path);
+        assert_eq!(reloaded.lyrics_line_spacing, 160);
+        assert_eq!(reloaded.lyrics_font_style, 4);
+        assert_eq!(reloaded.lyrics_font_percent, 185);
+
+        state.lyrics_line_spacing = 220;
+        state.normalize();
+        assert_eq!(state.lyrics_font_style, 4);
+        assert_eq!(state.lyrics_font_percent, 185);
     }
 }

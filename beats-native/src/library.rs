@@ -1,7 +1,7 @@
 //! In-memory music library scanner powered by `lofty` 0.26.0.
 //! Stores scanned songs, albums, and artists in memory only (never written to `state.json`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -55,6 +55,22 @@ pub struct ArtistGroup {
     pub song_indices: Vec<usize>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderGroup {
+    pub name: String,
+    pub rel_path: String,
+    pub song_indices: Vec<usize>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SearchResults {
+    pub song_indices: Vec<usize>,
+    pub album_indices: Vec<usize>,
+    pub artist_indices: Vec<usize>,
+    pub folder_indices: Vec<usize>,
+    pub recent_song_indices: Vec<usize>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TagReadOutcome {
     Ok,
@@ -74,6 +90,7 @@ pub struct Library {
     pub songs: Vec<SongRecord>,
     pub albums: Vec<AlbumGroup>,
     pub artists: Vec<ArtistGroup>,
+    pub folders: Vec<FolderGroup>,
     /// Total supported audio files discovered during this scan.
     pub scanned_files: usize,
     /// Files that failed to open or parse (open/read error).
@@ -112,6 +129,7 @@ impl Library {
         let mut no_tag_count = 0usize;
         let mut empty_title_count = 0usize;
         let mut unreadable_paths = Vec::new();
+        let mut discovered_dirs: Vec<PathBuf> = Vec::new();
         let mut stack: Vec<PathBuf> = vec![root.to_path_buf()];
 
         while let Some(dir) = stack.pop() {
@@ -131,6 +149,7 @@ impl Library {
 
             for (path, is_dir, is_file) in dir_entries {
                 if is_dir {
+                    discovered_dirs.push(path.clone());
                     stack.push(path);
                 } else if is_file && is_audio_file(&path) {
                     scanned_files += 1;
@@ -155,6 +174,7 @@ impl Library {
         }
 
         let mut lib = Self::from_songs(true, songs, unreadable_count, unreadable_paths);
+        lib.folders = build_folders(root, &discovered_dirs, &lib.songs);
         lib.scanned_files = scanned_files;
         lib.no_tag_count = no_tag_count;
         lib.empty_title_count = empty_title_count;
@@ -236,6 +256,7 @@ impl Library {
             songs,
             albums,
             artists,
+            folders: Vec::new(),
             scanned_files,
             unreadable_count,
             no_tag_count: 0,
@@ -265,6 +286,89 @@ impl Library {
             })
             .map(|(idx, _)| idx)
             .collect()
+    }
+
+    /// Case-insensitive substring filter over album title and album artist.
+    /// Returns indices into `self.albums`.
+    pub fn search_album_indices(&self, query: &str) -> Vec<usize> {
+        let needle = query.trim().to_lowercase();
+        if needle.is_empty() {
+            return Vec::new();
+        }
+
+        self.albums
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| {
+                a.title.to_lowercase().contains(&needle)
+                    || a.artist.to_lowercase().contains(&needle)
+            })
+            .map(|(idx, _)| idx)
+            .collect()
+    }
+
+    /// Case-insensitive substring filter over artist name.
+    /// Returns indices into `self.artists`.
+    pub fn search_artist_indices(&self, query: &str) -> Vec<usize> {
+        let needle = query.trim().to_lowercase();
+        if needle.is_empty() {
+            return Vec::new();
+        }
+
+        self.artists
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.name.to_lowercase().contains(&needle))
+            .map(|(idx, _)| idx)
+            .collect()
+    }
+
+    /// Case-insensitive substring filter over folder name (last path segment only).
+    /// Excludes folders with no songs. Returns indices into `self.folders`.
+    pub fn search_folder_indices(&self, query: &str) -> Vec<usize> {
+        let needle = query.trim().to_lowercase();
+        if needle.is_empty() {
+            return Vec::new();
+        }
+
+        self.folders
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| !f.song_indices.is_empty() && f.name.to_lowercase().contains(&needle))
+            .map(|(idx, _)| idx)
+            .collect()
+    }
+
+    /// Case-insensitive substring filter over title, artist, and album, restricted to the
+    /// provided recently played song indices (preserving their recency order).
+    pub fn search_recent_indices(&self, query: &str, recent_song_indices: &[usize]) -> Vec<usize> {
+        let needle = query.trim().to_lowercase();
+        if needle.is_empty() {
+            return Vec::new();
+        }
+
+        recent_song_indices
+            .iter()
+            .copied()
+            .filter(|&idx| {
+                self.songs.get(idx).is_some_and(|s| {
+                    s.title.to_lowercase().contains(&needle)
+                        || s.artist.to_lowercase().contains(&needle)
+                        || s.album.to_lowercase().contains(&needle)
+                })
+            })
+            .collect()
+    }
+
+    /// Computes all five Search tab result lists in one call without touching disk.
+    pub fn search_all(&self, query: &str, recent_song_indices: &[usize]) -> SearchResults {
+        SearchResults {
+            song_indices: self.search_indices(query),
+            album_indices: self.search_album_indices(query),
+            artist_indices: self.search_artist_indices(query),
+            folder_indices: self.search_folder_indices(query),
+            recent_song_indices: self.search_recent_indices(query, recent_song_indices),
+        }
     }
 }
 
@@ -425,6 +529,58 @@ fn group_artists(songs: &[SongRecord]) -> Vec<ArtistGroup> {
     map.into_values()
         .map(|(name, song_indices)| ArtistGroup { name, song_indices })
         .collect()
+}
+
+/// Builds the in-memory recursive folder index from directories already visited during scan.
+/// Songs are already sorted by title, so each folder's `song_indices` inherits title order.
+/// Folders with zero readable songs (including nested subfolders) are omitted.
+fn build_folders(root: &Path, discovered_dirs: &[PathBuf], songs: &[SongRecord]) -> Vec<FolderGroup> {
+    let discovered_set: BTreeSet<&Path> = discovered_dirs.iter().map(PathBuf::as_path).collect();
+    let mut by_dir: BTreeMap<PathBuf, Vec<usize>> = BTreeMap::new();
+
+    for (idx, song) in songs.iter().enumerate() {
+        let mut cur = song.path.parent();
+        while let Some(dir) = cur {
+            if dir == root || !dir.starts_with(root) {
+                break;
+            }
+            if discovered_set.contains(dir) {
+                by_dir.entry(dir.to_path_buf()).or_default().push(idx);
+            }
+            cur = dir.parent();
+        }
+    }
+
+    let mut folders: Vec<FolderGroup> = by_dir
+        .into_iter()
+        .filter_map(|(dir, song_indices)| {
+            if song_indices.is_empty() {
+                return None;
+            }
+            let name = dir
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .filter(|n| !n.is_empty())?;
+            let rel_path = dir
+                .strip_prefix(root)
+                .ok()
+                .map(|p| p.to_string_lossy().into_owned())
+                .filter(|s| !s.is_empty())?;
+            Some(FolderGroup {
+                name,
+                rel_path,
+                song_indices,
+            })
+        })
+        .collect();
+
+    folders.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then_with(|| a.rel_path.to_lowercase().cmp(&b.rel_path.to_lowercase()))
+    });
+    folders
 }
 
 fn is_audio_file(path: &Path) -> bool {
@@ -698,5 +854,102 @@ mod tests {
             lib.songs[0].cover_cache_key, lib.songs[1].cover_cache_key,
             "two Unknown Album songs with different covers must not share a cache key"
         );
+    }
+
+    #[test]
+    fn folder_index_finds_three_levels_deep_counts_recursively_and_skips_empty() {
+        let dir = TempDir::new("folder_index");
+        let l1 = dir.path.join("Soundtracks");
+        let l2 = l1.join("Hindi");
+        let l3 = l2.join("Dhurandhar");
+        let empty = dir.path.join("EmptyFolder");
+        fs::create_dir_all(&l3).unwrap();
+        fs::create_dir_all(&empty).unwrap();
+
+        fs::write(l1.join("top.wav"), build_wav(Some(("Zebra", "A1", "Alb1")))).unwrap();
+        fs::write(l3.join("deep1.wav"), build_wav(Some(("Beta", "A2", "Alb2")))).unwrap();
+        fs::write(l3.join("deep2.wav"), build_wav(Some(("Alpha", "A2", "Alb2")))).unwrap();
+
+        let lib = Library::scan(&dir.path);
+
+        assert!(
+            lib.folders.iter().all(|f| f.name != "EmptyFolder"),
+            "empty folders must not be listed"
+        );
+
+        let f_l1 = lib.folders.iter().find(|f| f.name == "Soundtracks").expect("level 1 folder");
+        let f_l2 = lib.folders.iter().find(|f| f.name == "Hindi").expect("level 2 folder");
+        let f_l3 = lib.folders.iter().find(|f| f.name == "Dhurandhar").expect("level 3 folder");
+
+        assert_eq!(f_l1.song_indices.len(), 3);
+        assert_eq!(f_l2.song_indices.len(), 2);
+        assert_eq!(f_l3.song_indices.len(), 2);
+        assert_eq!(f_l3.rel_path, Path::new("Soundtracks").join("Hindi").join("Dhurandhar").to_string_lossy());
+        // Songs inside folder detail must be sorted by title.
+        assert_eq!(lib.songs[f_l3.song_indices[0]].title, "Alpha");
+        assert_eq!(lib.songs[f_l3.song_indices[1]].title, "Beta");
+    }
+
+    #[test]
+    fn folder_search_matches_folder_name_case_insensitive_only() {
+        let dir = TempDir::new("folder_search");
+        let nested = dir.path.join("OuterParent").join("DhuraMix");
+        fs::create_dir_all(&nested).unwrap();
+        fs::write(nested.join("song.wav"), build_wav(Some(("Track", "Artist", "Album")))).unwrap();
+
+        let lib = Library::scan(&dir.path);
+        let matches = lib.search_folder_indices("dhura");
+        assert_eq!(matches.len(), 1);
+        assert_eq!(lib.folders[matches[0]].name, "DhuraMix");
+
+        // Searching parent name matches OuterParent, not the child DhuraMix.
+        let parent_matches = lib.search_folder_indices("outerparent");
+        assert_eq!(parent_matches.len(), 1);
+        assert_eq!(lib.folders[parent_matches[0]].name, "OuterParent");
+    }
+
+    #[test]
+    fn search_tab_counts_match_results_per_tab() {
+        let dir = TempDir::new("search_tabs");
+        let matching_dir = dir.path.join("Dhura Collection");
+        let other_dir = dir.path.join("Chill");
+        fs::create_dir_all(&matching_dir).unwrap();
+        fs::create_dir_all(&other_dir).unwrap();
+
+        fs::write(
+            matching_dir.join("a.wav"),
+            build_wav(Some(("Dhura Title", "Shashwat", "Other Album"))),
+        )
+        .unwrap();
+        fs::write(
+            other_dir.join("b.wav"),
+            build_wav(Some(("Plain", "Dhura Artist", "Dhurandhar OST"))),
+        )
+        .unwrap();
+        fs::write(
+            other_dir.join("c.wav"),
+            build_wav(Some(("Quiet Night", "Nobody", "Sleep"))),
+        )
+        .unwrap();
+
+        let lib = Library::scan(&dir.path);
+        let recent_indices = vec![
+            lib.songs.iter().position(|s| s.title == "Dhura Title").unwrap(),
+            lib.songs.iter().position(|s| s.title == "Quiet Night").unwrap(),
+        ];
+
+        let res = lib.search_all("dhura", &recent_indices);
+        assert_eq!(res.song_indices.len(), 2);
+        assert_eq!(res.album_indices.len(), 1);
+        assert_eq!(res.artist_indices.len(), 1);
+        assert_eq!(res.folder_indices.len(), 1);
+        assert_eq!(res.recent_song_indices.len(), 1);
+
+        let empty = lib.search_all("zzzz_no_match", &recent_indices);
+        assert_eq!(empty.song_indices.len(), 0);
+        assert_eq!(empty.album_indices.len(), 0);
+        assert_eq!(empty.artist_indices.len(), 0);
+        assert_eq!(empty.folder_indices.len(), 0);
+        assert_eq!(empty.recent_song_indices.len(), 0);
     }
 }

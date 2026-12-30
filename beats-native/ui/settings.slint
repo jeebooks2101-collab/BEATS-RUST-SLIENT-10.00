@@ -386,6 +386,7 @@ export component SettingsView inherits Rectangle {
     callback request-keep-best();
     callback lyrics-font-style-changed(int);
     callback lyrics-font-percent-changed(int);
+    callback lyrics-line-spacing-changed(int);
     callback match-album-art-changed(bool);
     callback accent-swatch-selected(int);
     callback now-playing-bg-changed(int);
@@ -426,6 +427,7 @@ export component SettingsView inherits Rectangle {
     // Uses nearest Windows system fonts where styles are not bundled (see report).
     in-out property <int> lyrics-font-style: 0;
     in-out property <int> lyrics-font-percent: 145; // 80..=400; default matches screenshot
+    in-out property <int> lyrics-line-spacing: 100; // 100..=250; default 100%
 
     // Appearance state (synced with Theme global and persisted in state.json).
     in-out property <int> theme-style: 0; // 0 = Current, 1 = Album Art
@@ -440,6 +442,7 @@ export component SettingsView inherits Rectangle {
     };
 
     property <float> font-slider-ratio: max(0.0, min(1.0, (root.lyrics-font-percent - 80.0) / 320.0));
+    property <float> line-spacing-slider-ratio: max(0.0, min(1.0, (root.lyrics-line-spacing - 100.0) / 150.0));
     property <float> spacing-slider-ratio: max(0.0, min(1.0, (root.settings-spacing - 8.0) / 56.0));
     property <float> atmosphere-slider-ratio: max(0.0, min(1.0, (root.atmosphere.intensity - 0.2) / 1.3));
     property <string> preview-font-family:
@@ -1086,6 +1089,159 @@ export component SettingsView inherits Rectangle {
                             }
                         }
 
+                        Hairline {}
+
+                        // Line Spacing controls (100%..=250%, presets + slider synced)
+                        VerticalLayout {
+                            spacing: Theme.section-gap-md;
+
+                            HorizontalLayout {
+                                alignment: space-between;
+
+                                VerticalLayout {
+                                    spacing: Theme.section-gap-xs;
+
+                                    Text {
+                                        text: "Line Spacing";
+                                        font-size: 14px;
+                                        font-weight: 700;
+                                        color: Theme.text-primary;
+                                    }
+
+                                    Text {
+                                        text: "Adjust the vertical gap between synced lyric lines without changing font size or style.";
+                                        font-size: 12px;
+                                        color: Theme.text-secondary;
+                                        wrap: word-wrap;
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        height: Theme.control-badge-height;
+                                        width: ls-pct-txt.preferred-width + 20px;
+                                        border-radius: Theme.radius-sm;
+                                        background: Theme.bg-card-inset;
+
+                                        ls-pct-txt := Text {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            text: "\{root.lyrics-line-spacing}%";
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                            color: Theme.text-primary;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: Theme.section-gap-sm;
+                                alignment: start;
+
+                                SizePresetPill {
+                                    label: "Tight 100%";
+                                    active: root.lyrics-line-spacing == 100;
+                                    clicked => {
+                                        root.lyrics-line-spacing = 100;
+                                        root.lyrics-line-spacing-changed(100);
+                                    }
+                                }
+                                SizePresetPill {
+                                    label: "Normal 130%";
+                                    active: root.lyrics-line-spacing == 130;
+                                    clicked => {
+                                        root.lyrics-line-spacing = 130;
+                                        root.lyrics-line-spacing-changed(130);
+                                    }
+                                }
+                                SizePresetPill {
+                                    label: "Loose 170%";
+                                    active: root.lyrics-line-spacing == 170;
+                                    clicked => {
+                                        root.lyrics-line-spacing = 170;
+                                        root.lyrics-line-spacing-changed(170);
+                                    }
+                                }
+                                SizePresetPill {
+                                    label: "Very Loose 220%";
+                                    active: root.lyrics-line-spacing == 220;
+                                    clicked => {
+                                        root.lyrics-line-spacing = 220;
+                                        root.lyrics-line-spacing-changed(220);
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: Theme.section-gap-md;
+
+                                Text {
+                                    text: "100%";
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    color: Theme.text-muted;
+                                    vertical-alignment: center;
+                                }
+
+                                line-spacing-slider-area := Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: Theme.control-slider-height;
+                                    background: transparent;
+
+                                    Rectangle {
+                                        x: 0px;
+                                        y: (parent.height - Theme.control-slider-track-height) / 2;
+                                        width: parent.width;
+                                        height: Theme.control-slider-track-height;
+                                        border-radius: Theme.control-slider-track-height / 2;
+                                        background: Theme.slider-track;
+                                    }
+
+                                    Rectangle {
+                                        x: 0px;
+                                        y: (parent.height - Theme.control-slider-track-height) / 2;
+                                        width: parent.width * root.line-spacing-slider-ratio;
+                                        height: Theme.control-slider-track-height;
+                                        border-radius: Theme.control-slider-track-height / 2;
+                                        background: Theme.accent;
+                                    }
+
+                                    Rectangle {
+                                        x: (parent.width - Theme.control-slider-thumb-size) * root.line-spacing-slider-ratio;
+                                        y: (parent.height - Theme.control-slider-thumb-size) / 2;
+                                        width: Theme.control-slider-thumb-size;
+                                        height: Theme.control-slider-thumb-size;
+                                        border-radius: Theme.control-slider-thumb-size / 2;
+                                        background: Theme.vol-thumb;
+                                    }
+
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        pointer-event(ev) => {
+                                            if (parent.width > 0px && (ev.kind == PointerEventKind.down || ev.kind == PointerEventKind.up || (self.pressed && ev.kind == PointerEventKind.move))) {
+                                                root.lyrics-line-spacing = max(100, min(250, round(100.0 + max(0.0, min(1.0, self.mouse-x / parent.width)) * 150.0)));
+                                                if (ev.kind == PointerEventKind.down || ev.kind == PointerEventKind.up) {
+                                                    root.lyrics-line-spacing-changed(root.lyrics-line-spacing);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: "250%";
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    color: Theme.text-muted;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
                         // Live Preview box
                         Rectangle {
                             border-radius: Theme.radius-lg;
@@ -1096,7 +1252,7 @@ export component SettingsView inherits Rectangle {
 
                             VerticalLayout {
                                 padding: 18px;
-                                spacing: 8px;
+                                spacing: Theme.section-gap-sm;
 
                                 Text {
                                     text: "Live Preview";
@@ -1105,24 +1261,28 @@ export component SettingsView inherits Rectangle {
                                     color: Theme.text-muted;
                                 }
 
-                                Text {
-                                    text: "She's from Texas, I";
-                                    font-family: root.preview-font-family;
-                                    font-size: root.preview-font-size;
-                                    font-weight: root.preview-font-weight;
-                                    letter-spacing: root.preview-letter-spacing;
-                                    color: Theme.text-primary;
-                                    wrap: word-wrap;
-                                }
+                                VerticalLayout {
+                                    spacing: Theme.preview-line-gap-base * (root.lyrics-line-spacing / 100.0);
 
-                                Text {
-                                    text: "can tell by the way";
-                                    font-family: root.preview-font-family;
-                                    font-size: root.preview-font-size;
-                                    font-weight: root.preview-font-weight;
-                                    letter-spacing: root.preview-letter-spacing;
-                                    color: Theme.text-muted;
-                                    wrap: word-wrap;
+                                    Text {
+                                        text: "She's from Texas, I";
+                                        font-family: root.preview-font-family;
+                                        font-size: root.preview-font-size;
+                                        font-weight: root.preview-font-weight;
+                                        letter-spacing: root.preview-letter-spacing;
+                                        color: Theme.text-primary;
+                                        wrap: word-wrap;
+                                    }
+
+                                    Text {
+                                        text: "can tell by the way";
+                                        font-family: root.preview-font-family;
+                                        font-size: root.preview-font-size;
+                                        font-weight: root.preview-font-weight;
+                                        letter-spacing: root.preview-letter-spacing;
+                                        color: Theme.text-muted;
+                                        wrap: word-wrap;
+                                    }
                                 }
                             }
                         }

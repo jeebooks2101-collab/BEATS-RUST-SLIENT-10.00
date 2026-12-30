@@ -140,7 +140,8 @@ export component HomeView inherits Flickable {
 
     callback play-library();
     callback navigate(string);
-    callback play-track(int);
+    callback play-recent-track(int);
+    callback play-favourite-track(int);
     callback open-album(int);
 
     content-width: self.width;
@@ -241,7 +242,7 @@ export component HomeView inherits Flickable {
 
                     for item in root.recently-played : RecentCard {
                         track: item;
-                        clicked => { root.play-track(item.id); }
+                        clicked => { root.play-recent-track(item.id); }
                     }
                 }
             }
@@ -274,7 +275,7 @@ export component HomeView inherits Flickable {
 
                     for item in root.favourites : RecentCard {
                         track: item;
-                        clicked => { root.play-track(item.id); }
+                        clicked => { root.play-favourite-track(item.id); }
                     }
                 }
             }
