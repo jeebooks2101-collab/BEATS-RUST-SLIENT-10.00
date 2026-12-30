@@ -489,7 +489,7 @@ export component PlayerBar inherits Rectangle {
 
                 HorizontalLayout {
                     alignment: center;
-                    spacing: 10px;
+                    spacing: 6px;
 
                     Text {
                         width: 34px;
@@ -500,20 +500,11 @@ export component PlayerBar inherits Rectangle {
                         vertical-alignment: center;
                     }
 
-                    GlassSlider {
-                        horizontal-stretch: 1;
-                        max-width: root.is-liquid ? 420px : 480px;
-                        track-height: root.is-liquid ? 5px : 4px;
-                        thumb-size: root.is-liquid ? 14px : 12px;
-                        value: root.progress;
-                        fill-start: Theme.glass-seek-start;
-                        fill-mid: Theme.glass-seek-mid;
-                        fill-end: Theme.glass-seek-end;
-                        fill-glow: Theme.glass-seek-glow;
-                        thumb-core: Theme.glass-seek-thumb-core;
-                        thumb-edge: Theme.glass-seek-thumb-edge;
-                        thumb-border: Theme.glass-seek-thumb-border;
-                        changed(val) => { root.seek-changed(val); }
+                    Text {
+                        text: "/";
+                        font-size: Theme.text-time;
+                        color: Theme.text-muted;
+                        vertical-alignment: center;
                     }
 
                     Text {
@@ -616,5 +607,19 @@ export component PlayerBar inherits Rectangle {
                 }
             }
         }
+    }
+
+    // Full-width seek bar along the top edge of the player (all themes).
+    // Kept outside the centre column: "alignment: center" there ignores
+    // horizontal-stretch and shrank the track to zero width.
+    GlassSlider {
+        x: root.is-liquid ? 8px : Theme.float-bar-margin-h + Theme.float-bar-radius;
+        y: 0px;
+        width: max(0px, root.width - self.x * 2);
+        height: 12px;
+        track-height: 5px;
+        thumb-size: 12px;
+        value: root.progress;
+        changed(val) => { root.seek-changed(val); }
     }
 }

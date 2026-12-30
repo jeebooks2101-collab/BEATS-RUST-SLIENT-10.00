@@ -2724,11 +2724,25 @@ export component SettingsView inherits Rectangle {
                                 alignment: center;
                                 spacing: 3px;
 
-                                Text {
-                                    text: "Beats";
-                                    font-size: 14.5px;
-                                    font-weight: 700;
-                                    color: Theme.text-primary;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: start;
+
+                                    Text {
+                                        text: "Beats";
+                                        font-size: 14.5px;
+                                        font-weight: 700;
+                                        color: Theme.text-primary;
+                                        vertical-alignment: center;
+                                    }
+
+                                    Text {
+                                        text: "Version 11.1";
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        color: Theme.text-secondary;
+                                        vertical-alignment: center;
+                                    }
                                 }
 
                                 Text {
