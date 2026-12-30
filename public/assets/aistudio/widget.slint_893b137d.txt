@@ -1,0 +1,357 @@
+import { IconShuffle, IconPrev, IconPlay, IconPause, IconNext, IconRepeat, IconExpand } from "icons.slint";
+
+export struct LyricLine {
+    text: string,
+    time_sec: float,
+}
+
+export component PlayerWidget inherits Window {
+    width: 450px;
+    height: 195px;
+    background: transparent;
+    no-frame: true;
+    always-on-top: true;
+    title: "Beats Widget";
+
+    in property <image> cover;
+    in property <bool> has_cover: false;
+
+    in-out property <bool> dark_mode: true;
+    in-out property <bool> is_playing: true;
+    in-out property <bool> shuffle: false;
+    in-out property <int> repeat_mode: 0; // 0 = off, 1 = one, 2 = all
+    in-out property <float> progress: 0.0;
+    in-out property <string> current_time: "0:00";
+    in-out property <string> total_time: "0:00";
+    in-out property <int> active_line: -1;
+    in property <string> track_title: "Nothing playing";
+    in property <string> artist_name: "";
+    in property <[LyricLine]> lyrics;
+
+    callback drag_window(length /* dx */, length /* dy */);
+    callback seek(float /* ratio */);
+    callback toggle_play();
+    callback prev_track();
+    callback next_track();
+    callback toggle_shuffle();
+    callback cycle_repeat();
+    callback expand_widget();
+    callback select_lyric(int /* index */);
+
+    // Theme tokens matching dark & light screenshots
+    property <color> card_bg: dark_mode ? #0e1010 : #f7f8f9;
+    property <color> card_border: dark_mode ? #232828 : #e3e6ea;
+    property <color> art_footer_bg: dark_mode ? #17191c : #f0f2f4;
+    property <color> text_primary: dark_mode ? #f4f6f8 : #15181c;
+    property <color> text_muted: dark_mode ? #8b9199 : #6c727a;
+    property <color> text_dim: dark_mode ? #5a6068 : #969ca4;
+    property <color> icon_color: dark_mode ? #d5dae0 : #1d2228;
+    property <color> play_ring: dark_mode ? #2b3033 : #e4e7ec;
+    property <color> track_bg: dark_mode ? #2a2f33 : #dce1e6;
+    property <color> accent_green: #1ed760;
+
+    // Outer floating widget shell
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: 18px;
+        background: card_bg;
+        border-width: 1px;
+        border-color: card_border;
+        clip: true;
+
+        // Drag handle across empty/background areas
+        TouchArea {
+            width: 100%;
+            height: 100%;
+            moved => {
+                root.drag_window(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
+            }
+        }
+
+        HorizontalLayout {
+            padding: 12px;
+            spacing: 14px;
+
+            // Left column: Synthwave cover + title/artist card
+            Rectangle {
+                width: 104px;
+                height: 100%;
+                border-radius: 11px;
+                background: art_footer_bg;
+                clip: true;
+
+                VerticalLayout {
+                    spacing: 0px;
+
+                    // Artwork area
+                    Rectangle {
+                        height: 124px;
+                        clip: true;
+                        background: @linear-gradient(155deg, #49c5d8 0%, #c86dd7 42%, #ff6a5c 74%, #26388a 100%);
+
+                        if root.has_cover : Image {
+                            width: 100%;
+                            height: 100%;
+                            source: root.cover;
+                            image-fit: ImageFit.cover;
+                        }
+                    }
+
+                    // Track metadata footer
+                    VerticalLayout {
+                        padding-left: 9px;
+                        padding-right: 9px;
+                        padding-top: 6px;
+                        padding-bottom: 6px;
+                        spacing: 1px;
+
+                        Text {
+                            text: root.track_title;
+                            color: text_primary;
+                            font-size: 11px;
+                            font-weight: 700;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: root.artist_name;
+                            color: text_muted;
+                            font-size: 9.5px;
+                            font-weight: 500;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+
+            // Center column: Lyrics + timestamps + seek bar
+            VerticalLayout {
+                horizontal-stretch: 1;
+                padding-top: 4px;
+                padding-bottom: 2px;
+                spacing: 8px;
+
+                // Lyrics stack
+                VerticalLayout {
+                    vertical-stretch: 1;
+                    alignment: center;
+                    spacing: 4px;
+
+                    for line[idx] in root.lyrics: Rectangle {
+                        height: idx == root.active_line ? 20px : 17px;
+                        background: transparent;
+
+                        Text {
+                            width: 100%;
+                            height: 100%;
+                            text: line.text;
+                            color: idx == root.active_line ? text_primary : (
+                                Math.abs(idx - root.active_line) == 1 ? text_muted : text_dim
+                            );
+                            font-size: idx == root.active_line ? 12.5px : 11px;
+                            font-weight: idx == root.active_line ? 700 : 400;
+                            horizontal-alignment: left;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            clicked => {
+                                root.select_lyric(idx);
+                            }
+                        }
+                    }
+                }
+
+                // Timestamps + neon green seek bar
+                VerticalLayout {
+                    spacing: 4px;
+
+                    HorizontalLayout {
+                        Text {
+                            text: root.current_time;
+                            color: text_muted;
+                            font-size: 9.5px;
+                            font-weight: 500;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        Text {
+                            text: root.total_time;
+                            color: text_muted;
+                            font-size: 9.5px;
+                            font-weight: 500;
+                        }
+                    }
+
+                    Rectangle {
+                        height: 14px;
+
+                        // Track background
+                        Rectangle {
+                            y: 5px;
+                            width: 100%;
+                            height: 4px;
+                            border-radius: 2px;
+                            background: track_bg;
+                        }
+
+                        // Active green fill
+                        Rectangle {
+                            x: 0px;
+                            y: 5px;
+                            width: parent.width * root.progress;
+                            height: 4px;
+                            border-radius: 2px;
+                            background: accent_green;
+                        }
+
+                        // Glow halo + thumb
+                        Rectangle {
+                            x: parent.width * root.progress - 9px;
+                            y: -2px;
+                            width: 18px;
+                            height: 18px;
+                            border-radius: 9px;
+                            background: accent_green;
+                            opacity: 0.28;
+                        }
+                        Rectangle {
+                            x: parent.width * root.progress - 5px;
+                            y: 2px;
+                            width: 10px;
+                            height: 10px;
+                            border-radius: 5px;
+                            background: accent_green;
+                        }
+
+                        TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            pointer-event(event) => {
+                                if (event.kind == PointerEventKind.down || event.kind == PointerEventKind.move) {
+                                    if (self.pressed) {
+                                        let ratio = Math.clamp(self.mouse-x / self.width, 0.0, 1.0);
+                                        root.progress = ratio;
+                                        root.seek(ratio);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Right column: Vertical transport controls
+            VerticalLayout {
+                width: 28px;
+                alignment: space-between;
+
+                // Shuffle
+                Rectangle {
+                    height: 22px;
+                    IconShuffle {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 15px;
+                        height: 15px;
+                        glass: false;
+                        icon-color: root.shuffle ? accent_green : icon_color;
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.toggle_shuffle(); } }
+                }
+
+                // Previous
+                Rectangle {
+                    height: 22px;
+                    IconPrev {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 15px;
+                        height: 15px;
+                        glass: false;
+                        icon-color: icon_color;
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.prev_track(); } }
+                }
+
+                // Play / Pause ring
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    border-radius: 14px;
+                    border-width: 1.5px;
+                    border-color: play_ring;
+
+                    if root.is_playing : IconPause {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 14px;
+                        height: 14px;
+                        glass: false;
+                        icon-color: icon_color;
+                    }
+                    if !root.is_playing : IconPlay {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 14px;
+                        height: 14px;
+                        glass: false;
+                        icon-color: icon_color;
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.toggle_play(); } }
+                }
+
+                // Next
+                Rectangle {
+                    height: 22px;
+                    IconNext {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 15px;
+                        height: 15px;
+                        glass: false;
+                        icon-color: icon_color;
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.next_track(); } }
+                }
+
+                // Repeat
+                Rectangle {
+                    height: 22px;
+                    IconRepeat {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 15px;
+                        height: 15px;
+                        glass: false;
+                        icon-color: root.repeat_mode > 0 ? accent_green : icon_color;
+                    }
+                    if root.repeat_mode == 1 : Text {
+                        x: (parent.width - self.width) / 2;
+                        y: parent.height - 6px;
+                        text: "1";
+                        color: accent_green;
+                        font-size: 7px;
+                        font-weight: 700;
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.cycle_repeat(); } }
+                }
+
+                // Back to the main window
+                Rectangle {
+                    height: 20px;
+                    IconExpand {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 13px;
+                        height: 13px;
+                        icon-color: text_muted;
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.expand_widget(); } }
+                }
+            }
+        }
+    }
+}

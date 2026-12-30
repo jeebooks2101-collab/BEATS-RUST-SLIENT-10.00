@@ -160,6 +160,7 @@ component FloatingSlider inherits Rectangle {
 
     // Inactive background track
     Rectangle {
+        x: 0px;
         y: (parent.height - root.track-height) / 2;
         width: parent.width;
         height: root.track-height;
@@ -169,6 +170,7 @@ component FloatingSlider inherits Rectangle {
 
     // Active filled track
     Rectangle {
+        x: 0px;
         y: (parent.height - root.track-height) / 2;
         width: max(0px, min(parent.width, parent.width * root.clamped));
         height: root.track-height;
@@ -235,6 +237,7 @@ export component PlayerBar inherits Rectangle {
     callback toggle-lyrics();
     callback toggle-mute();
     callback volume-changed(float);
+    callback open-widget();
 
     property <bool> is-liquid: Theme.theme-style-liquid-glass;
 
@@ -619,17 +622,17 @@ export component PlayerBar inherits Rectangle {
                 }
             }
 
-            // Right: resizer icon (placeholder, no action yet in v11), edit lyrics, lyrics toggle, volume
+            // Right: widget mode, edit lyrics, lyrics toggle, volume
             HorizontalLayout {
-                width: root.is-liquid ? 248px : 268px;
+                width: root.is-liquid ? 276px : 268px;
                 alignment: end;
                 spacing: 6px;
 
-                if !root.is-liquid : VerticalLayout {
+                VerticalLayout {
                     alignment: center;
                     IconButton {
                         size: Theme.player-action-size;
-                        interactive: false;
+                        clicked => { root.open-widget(); }
                         IconExpand {
                             width: 16px;
                             height: 16px;

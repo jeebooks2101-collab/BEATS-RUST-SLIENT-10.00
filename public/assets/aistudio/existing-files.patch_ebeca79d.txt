@@ -1,0 +1,115 @@
+diff --git a/beats-native/src/main.rs b/beats-native/src/main.rs
+index f73d850..efb0b0e 100644
+--- a/beats-native/src/main.rs
++++ b/beats-native/src/main.rs
+@@ -9,6 +9,7 @@ mod rename;
+ mod scanner;
+ mod state;
+ mod text;
++mod widget;
+ 
+ use std::cell::{Cell, RefCell};
+ use std::collections::HashMap;
+@@ -1388,6 +1389,8 @@ fn main() -> Result<(), slint::PlatformError> {
+         });
+     }
+ 
++    let widget_mode = widget::WidgetMode::install(&window)?;
++
+     // 5 Hz UI sync timer: playback state, track-change hooks (cover, palette, recents, auto-lyrics),
+     // strict <= lyric highlighting, 3s external toast countdown, and responsive grid column count.
+     let ui_timer = Timer::default();
+@@ -1400,6 +1403,7 @@ fn main() -> Result<(), slint::PlatformError> {
+         let dur_cell = Rc::clone(&last_duration);
+         let pos_cell = Rc::clone(&last_position);
+         let dismissed = Rc::clone(&dismissed_error);
++        let widget_mode = Rc::clone(&widget_mode);
+ 
+         ui_timer.start(TimerMode::Repeated, Duration::from_millis(200), move || {
+             let Some(w) = weak.upgrade() else {
+@@ -1408,6 +1412,7 @@ fn main() -> Result<(), slint::PlatformError> {
+ 
+             // Check for single-instance handoff requests (another file double-clicked in Explorer).
+             if let Some(req_path) = poll_open_requests() {
++                widget_mode.close(&w);
+                 w.window().set_minimized(false);
+                 let _ = w.show();
+                 focus_existing_window();
+@@ -1512,6 +1517,9 @@ fn main() -> Result<(), slint::PlatformError> {
+                     *dismissed.borrow_mut() = None;
+                 }
+             }
++
++            // Keep the floating widget in step with the main window.
++            widget_mode.sync(&w);
+         });
+     }
+ 
+diff --git a/beats-native/ui/main.slint b/beats-native/ui/main.slint
+index 3d85a9d..8a7f597 100644
+--- a/beats-native/ui/main.slint
++++ b/beats-native/ui/main.slint
+@@ -1,4 +1,5 @@
+ import { Palette } from "std-widgets.slint";
++import { PlayerWidget, LyricLine } from "widget.slint";
+ import { Theme, TrackCardData, AlbumCardData } from "tokens.slint";
+ import { Sidebar } from "sidebar.slint";
+ import { HomeView } from "home.slint";
+@@ -21,7 +22,7 @@ export {
+     Theme, TrackCardData, AlbumCardData, DuplicateRowItem, SongLyricItem,
+     SongRowItem, AlbumGridItem, AlbumRowFive, SongGridRowFive,
+     ArtistRowItem, FolderRowItem, PlaylistSummaryItem, LyricLineItem, LyricPickerSong,
+-    AtmosphereEffect, AtmosphereSettings,
++    AtmosphereEffect, AtmosphereSettings, PlayerWidget, LyricLine,
+ }
+ 
+ export component BeatsWindow inherits Window {
+@@ -234,6 +235,7 @@ export component BeatsWindow inherits Window {
+     callback toggle-mute();
+     callback volume-changed(float);
+     callback dismiss-error();
++    callback open-widget();
+ 
+     VerticalLayout {
+         HorizontalLayout {
+@@ -622,6 +624,7 @@ export component BeatsWindow inherits Window {
+             toggle-lyrics => { root.toggle-lyrics(); }
+             toggle-mute => { root.toggle-mute(); }
+             volume-changed(val) => { root.volume-changed(val); }
++            open-widget => { root.open-widget(); }
+         }
+     }
+ 
+diff --git a/beats-native/ui/player_bar.slint b/beats-native/ui/player_bar.slint
+index 2300458..1daaea7 100644
+--- a/beats-native/ui/player_bar.slint
++++ b/beats-native/ui/player_bar.slint
+@@ -235,6 +235,7 @@ export component PlayerBar inherits Rectangle {
+     callback toggle-lyrics();
+     callback toggle-mute();
+     callback volume-changed(float);
++    callback open-widget();
+ 
+     property <bool> is-liquid: Theme.theme-style-liquid-glass;
+ 
+@@ -619,17 +620,17 @@ export component PlayerBar inherits Rectangle {
+                 }
+             }
+ 
+-            // Right: resizer icon (placeholder, no action yet in v11), edit lyrics, lyrics toggle, volume
++            // Right: widget mode, edit lyrics, lyrics toggle, volume
+             HorizontalLayout {
+                 width: root.is-liquid ? 248px : 268px;
+                 alignment: end;
+                 spacing: 6px;
+ 
+-                if !root.is-liquid : VerticalLayout {
++                VerticalLayout {
+                     alignment: center;
+                     IconButton {
+                         size: Theme.player-action-size;
+-                        interactive: false;
++                        clicked => { root.open-widget(); }
+                         IconExpand {
+                             width: 16px;
+                             height: 16px;

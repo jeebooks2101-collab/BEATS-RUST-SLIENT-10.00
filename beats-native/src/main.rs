@@ -9,6 +9,7 @@ mod rename;
 mod scanner;
 mod state;
 mod text;
+mod widget;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -1388,6 +1389,8 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    let widget_mode = widget::WidgetMode::install(&window)?;
+
     // 5 Hz UI sync timer: playback state, track-change hooks (cover, palette, recents, auto-lyrics),
     // strict <= lyric highlighting, 3s external toast countdown, and responsive grid column count.
     let ui_timer = Timer::default();
@@ -1400,6 +1403,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let dur_cell = Rc::clone(&last_duration);
         let pos_cell = Rc::clone(&last_position);
         let dismissed = Rc::clone(&dismissed_error);
+        let widget_mode = Rc::clone(&widget_mode);
 
         ui_timer.start(TimerMode::Repeated, Duration::from_millis(200), move || {
             let Some(w) = weak.upgrade() else {
@@ -1408,6 +1412,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
             // Check for single-instance handoff requests (another file double-clicked in Explorer).
             if let Some(req_path) = poll_open_requests() {
+                widget_mode.close(&w);
                 w.window().set_minimized(false);
                 let _ = w.show();
                 focus_existing_window();
@@ -1512,6 +1517,9 @@ fn main() -> Result<(), slint::PlatformError> {
                     *dismissed.borrow_mut() = None;
                 }
             }
+
+            // Keep the floating widget in step with the main window.
+            widget_mode.sync(&w);
         });
     }
 
