@@ -647,7 +647,8 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(w) = weak.upgrade() else {
                 return;
             };
-            let source = nav_to_play_source(w.get_active_nav().as_str());
+            let nav = w.get_active_nav();
+            let source = nav_to_play_source(nav.as_str());
             play_from_source(&lib, &rt, &eng, source, index);
         });
     }
