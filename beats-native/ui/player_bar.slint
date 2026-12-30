@@ -15,7 +15,7 @@ component IconButton inherits Rectangle {
 
     width: size;
     height: size;
-    border-radius: (root.glass-active-tile && Theme.theme-style-liquid-glass) ? 10px : Theme.radius-sm;
+    border-radius: (root.glass-active-tile && Theme.theme-style-liquid-glass) ? 10px : (size / 2);
     background: (root.active && root.glass-active-tile && Theme.theme-style-liquid-glass)
         ? @linear-gradient(180deg, Theme.glass-lyrics-active-top 0%, Theme.glass-lyrics-active-bot 100%)
         : (root.active
@@ -23,6 +23,7 @@ component IconButton inherits Rectangle {
             : ((root.interactive && touch.has-hover)
                 ? (Theme.theme-style-liquid-glass ? Theme.glass-nav-hover : Theme.float-icon-hover-bg)
                 : transparent));
+    animate background { duration: 150ms; easing: ease-out; }
     border-width: (root.active && root.glass-active-tile && Theme.theme-style-liquid-glass) ? 1px : 0px;
     border-color: Theme.glass-lyrics-active-bdr;
     drop-shadow-color: (root.active && root.glass-active-tile && Theme.theme-style-liquid-glass) ? Theme.glass-lyrics-active-glow : transparent;
@@ -141,6 +142,71 @@ component GlassSlider inherits Rectangle {
     }
 }
 
+component FloatingSlider inherits Rectangle {
+    in property <float> value: 0.0;
+    in property <color> track-color: Theme.float-slider-track;
+    in property <color> fill-start: Theme.float-slider-fill-start;
+    in property <color> fill-end: Theme.accent;
+    in property <color> thumb-color: Theme.accent;
+    in property <color> thumb-glow: Theme.float-slider-thumb-glow;
+    in property <length> track-height: 4px;
+    in property <length> thumb-size: 11px;
+    callback changed(float);
+
+    height: 18px;
+    background: transparent;
+
+    property <float> clamped: max(0.0, min(1.0, root.value));
+
+    // Inactive background track
+    Rectangle {
+        y: (parent.height - root.track-height) / 2;
+        width: parent.width;
+        height: root.track-height;
+        border-radius: root.track-height / 2;
+        background: root.track-color;
+    }
+
+    // Active filled track
+    Rectangle {
+        y: (parent.height - root.track-height) / 2;
+        width: max(0px, min(parent.width, parent.width * root.clamped));
+        height: root.track-height;
+        border-radius: root.track-height / 2;
+        background: @linear-gradient(90deg, root.fill-start 0%, root.fill-end 100%);
+    }
+
+    // Cursor-responsive thumb
+    thumb := Rectangle {
+        property <bool> is-hovered: ta.has-hover || ta.pressed;
+        width: self.is-hovered ? root.thumb-size + 3px : root.thumb-size;
+        height: self.is-hovered ? root.thumb-size + 3px : root.thumb-size;
+        border-radius: self.width / 2;
+        x: max(0px, min(parent.width - self.width, parent.width * root.clamped - self.width / 2));
+        y: (parent.height - self.height) / 2;
+        background: root.thumb-color;
+        drop-shadow-blur: self.is-hovered ? 10px : 6px;
+        drop-shadow-color: root.thumb-glow;
+
+        animate width, height, drop-shadow-blur { duration: 120ms; easing: ease-out; }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+
+        pointer-event(event) => {
+            if (root.width > 0px && (event.kind == PointerEventKind.down || (self.pressed && event.kind == PointerEventKind.move))) {
+                root.changed(max(0.0, min(1.0, self.mouse-x / root.width)));
+            }
+        }
+        moved => {
+            if (self.pressed && root.width > 0px) {
+                root.changed(max(0.0, min(1.0, self.mouse-x / root.width)));
+            }
+        }
+    }
+}
+
 export component PlayerBar inherits Rectangle {
     in property <string> track-title: "";
     in property <string> track-artist: "";
@@ -192,19 +258,23 @@ export component PlayerBar inherits Rectangle {
         background: Theme.glass-bar-sheen;
     }
 
-    // Floating rounded card host (v11 Default & Album Art themes) / flat host (Liquid Glass)
+    // Floating rounded card host (v11.02 Default & Album Art themes) / flat host (Liquid Glass)
     bar-shell := Rectangle {
         x: root.is-liquid ? 0px : Theme.float-bar-margin-h;
         y: root.is-liquid ? 0px : 4px;
         width: root.is-liquid ? parent.width : max(0px, parent.width - Theme.float-bar-margin-h * 2);
         height: root.is-liquid ? parent.height : Theme.float-bar-height;
         border-radius: root.is-liquid ? 0px : Theme.float-bar-radius;
-        background: root.is-liquid ? transparent : Theme.float-bar-bg;
+        background: root.is-liquid
+            ? transparent
+            : @linear-gradient(90deg, Theme.float-bar-bg-edge 0%, Theme.float-bar-bg-mid 50%, Theme.float-bar-bg-edge 100%);
         border-width: root.is-liquid ? 0px : 1px;
         border-color: Theme.float-bar-border;
         drop-shadow-color: root.is-liquid ? transparent : Theme.float-bar-shadow;
-        drop-shadow-blur: root.is-liquid ? 0px : 24px;
-        drop-shadow-offset-y: root.is-liquid ? 0px : 6px;
+        drop-shadow-blur: root.is-liquid ? 0px : 28px;
+        drop-shadow-offset-y: root.is-liquid ? 0px : 8px;
+
+        animate background, border-color, drop-shadow-color { duration: 220ms; }
 
         // Subtle top rim highlight on the floating pill
         if !root.is-liquid : Rectangle {
@@ -365,19 +435,23 @@ export component PlayerBar inherits Rectangle {
                         }
                     }
 
-                    // Play / Pause orb (classic refractive liquid-glass orb vs clean glowing accent circle)
+                    // Play / Pause orb (classic refractive liquid-glass orb vs cursor-responsive accent gradient circle)
                     Rectangle {
-                        width: root.is-liquid ? 44px : 42px;
-                        height: root.is-liquid ? 44px : 42px;
+                        width: root.is-liquid ? 44px : 40px;
+                        height: root.is-liquid ? 44px : 40px;
                         border-radius: self.width / 2;
                         background: root.is-liquid
                             ? @radial-gradient(circle, Theme.glass-play-core 0%, Theme.glass-play-mid 54%, Theme.glass-play-edge 100%)
-                            : Theme.float-play-bg;
-                        border-width: root.is-liquid ? 1.5px : 1px;
+                            : (play-ta.has-hover
+                                ? @linear-gradient(135deg, Theme.float-play-hover-start 0%, Theme.float-play-hover-end 100%)
+                                : @linear-gradient(135deg, Theme.float-play-grad-start 0%, Theme.float-play-grad-end 100%));
+                        border-width: root.is-liquid ? 1.5px : 0px;
                         border-color: root.is-liquid ? Theme.glass-play-border : Theme.float-play-border;
                         drop-shadow-color: root.is-liquid ? Theme.glass-play-glow : Theme.float-play-glow;
-                        drop-shadow-blur: root.is-liquid ? 14px : 20px;
+                        drop-shadow-blur: root.is-liquid ? 14px : (play-ta.has-hover ? 18px : 14px);
                         drop-shadow-offset-y: root.is-liquid ? 2px : 3px;
+
+                        animate background, drop-shadow-blur { duration: 150ms; easing: ease-out; }
 
                         if root.is-liquid : Rectangle {
                             x: 2px;
@@ -408,16 +482,7 @@ export component PlayerBar inherits Rectangle {
                             background: @linear-gradient(0deg, Theme.glass-sheen-strong 0%, transparent 100%);
                         }
 
-                        if !root.is-liquid : Rectangle {
-                            x: 8px;
-                            y: 3px;
-                            width: 26px;
-                            height: 10px;
-                            border-radius: 5px;
-                            background: @linear-gradient(180deg, Theme.glass-sheen-soft 0%, transparent 100%);
-                        }
-
-                        TouchArea {
+                        play-ta := TouchArea {
                             mouse-cursor: pointer;
                             clicked => { root.toggle-play-pause(); }
                         }
@@ -487,7 +552,8 @@ export component PlayerBar inherits Rectangle {
                     }
                 }
 
-                HorizontalLayout {
+                // Liquid Glass keeps elapsed / total with top-edge seek bar
+                if root.is-liquid : HorizontalLayout {
                     alignment: center;
                     spacing: 6px;
 
@@ -512,6 +578,41 @@ export component PlayerBar inherits Rectangle {
                         text: root.total-text;
                         font-size: Theme.text-time;
                         color: Theme.text-muted;
+                        horizontal-alignment: left;
+                        vertical-alignment: center;
+                    }
+                }
+
+                // Default v11.02 & Album Art: full-width stretched scrub bar (no alignment: center so slider never collapses)
+                if !root.is-liquid : HorizontalLayout {
+                    spacing: 10px;
+
+                    Text {
+                        width: 32px;
+                        text: root.elapsed-text;
+                        font-size: Theme.text-time;
+                        color: Theme.text-secondary;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+
+                    FloatingSlider {
+                        horizontal-stretch: 1;
+                        min-width: 120px;
+                        value: root.progress;
+                        track-color: Theme.float-slider-track;
+                        fill-start: Theme.float-slider-fill-start;
+                        fill-end: Theme.accent;
+                        thumb-color: Theme.accent;
+                        thumb-glow: Theme.float-slider-thumb-glow;
+                        changed(val) => { root.seek-changed(val); }
+                    }
+
+                    Text {
+                        width: 32px;
+                        text: root.total-text;
+                        font-size: Theme.text-time;
+                        color: Theme.text-secondary;
                         horizontal-alignment: left;
                         vertical-alignment: center;
                     }
@@ -590,10 +691,10 @@ export component PlayerBar inherits Rectangle {
 
                 VerticalLayout {
                     alignment: center;
-                    GlassSlider {
+                    if root.is-liquid : GlassSlider {
                         width: 96px;
-                        track-height: root.is-liquid ? 5px : 4px;
-                        thumb-size: root.is-liquid ? 13px : 12px;
+                        track-height: 5px;
+                        thumb-size: 13px;
                         value: root.muted ? 0.0 : root.volume;
                         fill-start: Theme.glass-vol-start;
                         fill-mid: Theme.glass-vol-end;
@@ -604,16 +705,24 @@ export component PlayerBar inherits Rectangle {
                         thumb-border: Theme.glass-vol-thumb-border;
                         changed(val) => { root.volume-changed(val); }
                     }
+                    if !root.is-liquid : FloatingSlider {
+                        width: 86px;
+                        value: root.muted ? 0.0 : root.volume;
+                        track-color: Theme.float-slider-track;
+                        fill-start: Theme.float-slider-fill-start;
+                        fill-end: Theme.accent;
+                        thumb-color: Theme.accent;
+                        thumb-glow: Theme.float-slider-thumb-glow;
+                        changed(val) => { root.volume-changed(val); }
+                    }
                 }
             }
         }
     }
 
-    // Full-width seek bar along the top edge of the player (all themes).
-    // Kept outside the centre column: "alignment: center" there ignores
-    // horizontal-stretch and shrank the track to zero width.
-    GlassSlider {
-        x: root.is-liquid ? 8px : Theme.float-bar-margin-h + Theme.float-bar-radius;
+    // Full-width seek bar along the top edge for Liquid Glass theme.
+    if root.is-liquid : GlassSlider {
+        x: 8px;
         y: 0px;
         width: max(0px, root.width - self.x * 2);
         height: 12px;

@@ -278,17 +278,29 @@ export global Theme {
     out property <color> float-bar-bg: theme-style-album-art
         ? (dark-mode ? ui-tint.mix(#1a1716, 0.14).with-alpha(0.95) : ui-tint.mix(#fffdfc, 0.08).with-alpha(0.96))
         : (dark-mode ? ui-tint.mix(#1c1918, 0.07).with-alpha(0.95) : ui-tint.mix(#ffffff, 0.04).with-alpha(0.97));
-    out property <color> float-bar-border:      dark-mode ? #ffffff1c : #0f172a14;
+    out property <color> float-bar-bg-edge: theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#1b1716, 0.14).with-alpha(0.96) : ui-tint.mix(#fffaf7, 0.08).with-alpha(0.95))
+        : (dark-mode ? ui-tint.mix(#1b1716, 0.06).with-alpha(0.96) : ui-tint.mix(#fffaf7, 0.03).with-alpha(0.95));
+    out property <color> float-bar-bg-mid: theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#201c1a, 0.16).with-alpha(0.96) : ui-tint.mix(#fffcfa, 0.06).with-alpha(0.97))
+        : (dark-mode ? ui-tint.mix(#201c1a, 0.08).with-alpha(0.96) : ui-tint.mix(#fffcfa, 0.02).with-alpha(0.97));
+    out property <color> float-bar-border:      dark-mode ? #ffffff18 : #ffffffd9;
     out property <color> float-bar-sheen:       dark-mode ? #ffffff16 : #ffffffd9;
-    out property <color> float-bar-shadow:      dark-mode ? #0000007a : #0f172a1a;
+    out property <color> float-bar-shadow:      dark-mode ? #0000008c : #78483624;
     out property <color> float-thumb-border:    dark-mode ? #ffffff18 : #0f172a12;
     out property <color> float-play-bg:         accent;
-    out property <color> float-play-glow:       accent.with-alpha(dark-mode ? 0.62 : 0.44);
+    out property <color> float-play-grad-start: accent.mix(#ffffff, 0.72);
+    out property <color> float-play-grad-end:   accent.mix(#000000, 0.90);
+    out property <color> float-play-hover-start: accent.mix(#ffffff, 0.62);
+    out property <color> float-play-hover-end:   accent.mix(#000000, 0.84);
+    out property <color> float-play-glow:       accent.with-alpha(dark-mode ? 0.60 : 0.48);
     out property <color> float-play-border:     accent.mix(#ffffff, 0.28);
-    out property <color> float-slider-track:    dark-mode ? #ffffff24 : #0f172a1c;
-    out property <color> float-slider-glow:     accent.with-alpha(dark-mode ? 0.46 : 0.28);
+    out property <color> float-slider-track:    dark-mode ? #ffffff24 : #00000014;
+    out property <color> float-slider-fill-start: accent.mix(#ffffff, 0.72);
+    out property <color> float-slider-glow:     accent.with-alpha(dark-mode ? 0.46 : 0.30);
+    out property <color> float-slider-thumb-glow: accent.with-alpha(dark-mode ? 0.68 : 0.56);
     out property <color> float-icon-active-bg:  accent.with-alpha(dark-mode ? 0.22 : 0.15);
-    out property <color> float-icon-hover-bg:   dark-mode ? #ffffff12 : #0f172a0c;
+    out property <color> float-icon-hover-bg:   dark-mode ? #ffffff16 : #0000000d;
 
     // Inline song rename field tokens (Now Playing)
     out property <color> np-rename-bg:           dark-mode ? #0b0e11c8 : #fffffff0;
