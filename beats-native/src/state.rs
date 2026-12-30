@@ -51,23 +51,25 @@ pub enum ThemeMode {
 #[serde(rename_all = "snake_case")]
 pub enum ThemeStyle {
     #[default]
-    Current,
+    Default,
+    LiquidGlass,
     AlbumArt,
 }
 
 impl ThemeStyle {
     pub fn to_ui_index(self) -> i32 {
         match self {
-            Self::Current => 0,
-            Self::AlbumArt => 1,
+            Self::Default => 0,
+            Self::LiquidGlass => 1,
+            Self::AlbumArt => 2,
         }
     }
 
     pub fn from_ui_index(idx: i32) -> Self {
-        if idx == 1 {
-            Self::AlbumArt
-        } else {
-            Self::Current
+        match idx {
+            1 => Self::LiquidGlass,
+            2 => Self::AlbumArt,
+            _ => Self::Default,
         }
     }
 }
@@ -79,8 +81,10 @@ impl<'de> Deserialize<'de> for ThemeStyle {
     {
         let value = serde_json::Value::deserialize(deserializer)?;
         Ok(match value.as_str() {
+            Some("liquid_glass") => Self::LiquidGlass,
             Some("album_art") => Self::AlbumArt,
-            _ => Self::Current,
+            // Missing, unknown, or legacy "current" migrates cleanly to the v11 Default theme.
+            _ => Self::Default,
         })
     }
 }
@@ -218,7 +222,7 @@ impl Default for AppState {
             music_folder: String::new(),
             lyrics_folder: String::new(),
             theme: ThemeMode::Dark,
-            theme_style: ThemeStyle::Current,
+            theme_style: ThemeStyle::Default,
             accent_mode: AccentMode::MatchAlbumArt,
             accent_fixed_index: 0,
             now_playing_bg: NowPlayingBackground::BlurCover,
@@ -304,6 +308,51 @@ impl AppState {
             self.favourites.push(trimmed.to_owned());
             true
         }
+    }
+
+    /// Updates saved references in `recently_played` and `favourites` after a song rename.
+    /// Returns `true` if any stored path was updated.
+    pub fn replace_song_path(&mut self, old_path: &str, new_path: &str) -> bool {
+        let old_trimmed = old_path.trim();
+        let new_trimmed = new_path.trim();
+        if old_trimmed.is_empty() || new_trimmed.is_empty() {
+            return false;
+        }
+        let mut changed = false;
+
+        let mut updated_recent: Vec<RecentEntry> = Vec::with_capacity(self.recently_played.len());
+        for mut entry in self.recently_played.drain(..) {
+            if entry.path.eq_ignore_ascii_case(old_trimmed) {
+                entry.path = new_trimmed.to_owned();
+                changed = true;
+            }
+            if !updated_recent
+                .iter()
+                .any(|existing| existing.path.eq_ignore_ascii_case(&entry.path))
+            {
+                updated_recent.push(entry);
+            }
+        }
+        self.recently_played = updated_recent;
+
+        let mut updated_favs: Vec<String> = Vec::with_capacity(self.favourites.len());
+        for fav in self.favourites.drain(..) {
+            let next = if fav.eq_ignore_ascii_case(old_trimmed) {
+                changed = true;
+                new_trimmed.to_owned()
+            } else {
+                fav
+            };
+            if !updated_favs
+                .iter()
+                .any(|existing| existing.eq_ignore_ascii_case(&next))
+            {
+                updated_favs.push(next);
+            }
+        }
+        self.favourites = updated_favs;
+
+        changed
     }
 
     /// Resolves `%APPDATA%\com.beats.player\state.json` on Windows (platform config dir elsewhere).
@@ -501,7 +550,7 @@ mod tests {
         assert_eq!(loaded.music_folder, "");
         assert_eq!(loaded.lyrics_folder, "");
         assert_eq!(loaded.theme, ThemeMode::Light);
-        assert_eq!(loaded.theme_style, ThemeStyle::Current);
+        assert_eq!(loaded.theme_style, ThemeStyle::Default);
         assert_eq!(loaded.accent_mode, AccentMode::MatchAlbumArt);
         assert_eq!(loaded.accent_fixed_index, 0);
         assert_eq!(loaded.now_playing_bg, NowPlayingBackground::BlurCover);
@@ -704,12 +753,13 @@ mod tests {
     }
 
     #[test]
-    fn theme_style_round_trips_and_falls_back_to_current() {
+    fn theme_style_round_trips_and_falls_back_to_default() {
         let dir = TempDir::new("theme_style");
         let path = dir.path.join("state.json");
 
         for (style, expected_json) in [
-            (ThemeStyle::Current, r#""theme_style": "current""#),
+            (ThemeStyle::Default, r#""theme_style": "default""#),
+            (ThemeStyle::LiquidGlass, r#""theme_style": "liquid_glass""#),
             (ThemeStyle::AlbumArt, r#""theme_style": "album_art""#),
         ] {
             let state = AppState {
@@ -722,8 +772,24 @@ mod tests {
             assert_eq!(AppState::load_from_path(&path).theme_style, style);
         }
 
-        fs::write(&path, br#"{"theme_style":"bogus"}"#).expect("write fallback");
-        assert_eq!(AppState::load_from_path(&path).theme_style, ThemeStyle::Current);
+        for legacy_or_bad in [
+            br#"{"theme_style":"bogus"}"#.as_slice(),
+            br#"{"theme_style":"current"}"#.as_slice(),
+        ] {
+            fs::write(&path, legacy_or_bad).expect("write fallback");
+            assert_eq!(AppState::load_from_path(&path).theme_style, ThemeStyle::Default);
+        }
+    }
+
+    #[test]
+    fn replace_song_path_updates_recent_and_favourites() {
+        let mut state = AppState::default();
+        state.record_recent(r"D:\Music\old.mp3", 100);
+        state.toggle_favourite(r"D:\Music\old.mp3");
+        assert!(state.replace_song_path(r"D:\Music\OLD.mp3", r"D:\Music\new.mp3"));
+        assert_eq!(state.recently_played[0].path, r"D:\Music\new.mp3");
+        assert!(state.is_favourite(r"D:\Music\new.mp3"));
+        assert!(!state.is_favourite(r"D:\Music\old.mp3"));
     }
 
     #[test]

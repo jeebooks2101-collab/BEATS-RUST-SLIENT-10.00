@@ -12,22 +12,26 @@ component NavItem inherits Rectangle {
     callback clicked();
 
     height: 38px;
-    border-radius: 19px;
-    background: active
-        ? @linear-gradient(180deg, Theme.glass-nav-active-top 0%, Theme.glass-nav-active-bottom 100%)
-        : (touch.has-hover ? Theme.glass-nav-hover : transparent);
-    border-width: active ? 1px : 0px;
+    border-radius: Theme.theme-style-liquid-glass ? 19px : 10px;
+    background: Theme.theme-style-liquid-glass
+        ? (active
+            ? @linear-gradient(180deg, Theme.glass-nav-active-top 0%, Theme.glass-nav-active-bottom 100%)
+            : (touch.has-hover ? Theme.glass-nav-hover : transparent))
+        : (active
+            ? Theme.default-nav-active-bg
+            : (touch.has-hover ? Theme.default-nav-hover-bg : transparent));
+    border-width: (active && Theme.theme-style-liquid-glass) ? 1px : 0px;
     border-color: Theme.glass-nav-active-border;
-    drop-shadow-color: active ? Theme.glass-nav-shadow : transparent;
-    drop-shadow-blur: active ? 8px : 0px;
-    drop-shadow-offset-y: active ? 2px : 0px;
+    drop-shadow-color: (active && Theme.theme-style-liquid-glass) ? Theme.glass-nav-shadow : transparent;
+    drop-shadow-blur: (active && Theme.theme-style-liquid-glass) ? 8px : 0px;
+    drop-shadow-offset-y: (active && Theme.theme-style-liquid-glass) ? 2px : 0px;
 
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
 
-    if root.active : Rectangle {
+    if root.active && Theme.theme-style-liquid-glass : Rectangle {
         x: 12px;
         y: 1px;
         width: max(0px, parent.width - 24px);
@@ -92,14 +96,15 @@ export component Sidebar inherits Rectangle {
         padding-right: 12px;
         spacing: 4px;
 
-        // Top brand row: Beats logo + wordmark
+        // Top brand row: logo + wordmark in Liquid Glass; crisp text-only "Beats" in Default
         HorizontalLayout {
-            padding-left: 4px;
-            padding-bottom: 16px;
+            padding-left: Theme.theme-style-liquid-glass ? 4px : 8px;
+            padding-top: Theme.theme-style-liquid-glass ? 0px : 2px;
+            padding-bottom: Theme.theme-style-liquid-glass ? 16px : 18px;
             spacing: 10px;
             alignment: start;
 
-            Rectangle {
+            if Theme.theme-style-liquid-glass : Rectangle {
                 width: 38px;
                 height: 38px;
                 border-radius: 10px;
@@ -115,20 +120,21 @@ export component Sidebar inherits Rectangle {
 
             Text {
                 text: "Beats";
-                font-size: Theme.text-brand;
-                font-weight: 700;
+                font-size: Theme.theme-style-liquid-glass ? Theme.text-brand : Theme.text-brand-large;
+                font-weight: Theme.theme-style-liquid-glass ? 700 : 800;
+                letter-spacing: Theme.theme-style-liquid-glass ? 0px : -0.3px;
                 color: Theme.text-primary;
                 vertical-alignment: center;
             }
         }
 
-        // Rounded glass pill search field
+        // Rounded search field
         Rectangle {
             height: 36px;
-            border-radius: 18px;
-            background: Theme.glass-search-bg;
+            border-radius: Theme.theme-style-liquid-glass ? 18px : 10px;
+            background: Theme.theme-style-liquid-glass ? Theme.glass-search-bg : Theme.default-search-bg;
             border-width: 1px;
-            border-color: Theme.glass-search-border;
+            border-color: Theme.theme-style-liquid-glass ? Theme.glass-search-border : Theme.default-search-border;
 
             HorizontalLayout {
                 padding-left: 12px;
@@ -140,6 +146,7 @@ export component Sidebar inherits Rectangle {
                     IconSearch {
                         width: 16px;
                         height: 16px;
+                        glass: Theme.theme-style-liquid-glass;
                         icon-color: Theme.text-muted;
                     }
                 }
@@ -174,7 +181,7 @@ export component Sidebar inherits Rectangle {
 
         Rectangle { height: 10px; }
 
-        // Primary navigation with 3D liquid-glass icons (active icon tints to Theme.accent)
+        // Primary navigation (3D liquid-glass PNG icons in Liquid Glass; crisp vector icons in Default)
         NavItem {
             label: "Home";
             active: root.active-nav == "home";
@@ -182,7 +189,7 @@ export component Sidebar inherits Rectangle {
             IconHome {
                 width: 18px;
                 height: 18px;
-                glass: root.active-nav != "home";
+                glass: Theme.theme-style-liquid-glass && root.active-nav != "home";
                 icon-color: root.active-nav == "home" ? Theme.accent : Theme.text-secondary;
             }
         }
@@ -196,7 +203,7 @@ export component Sidebar inherits Rectangle {
             IconMusic {
                 width: 18px;
                 height: 18px;
-                glass: root.active-nav != "songs";
+                glass: Theme.theme-style-liquid-glass && root.active-nav != "songs";
                 active: root.active-nav == "songs";
                 icon-color: root.active-nav == "songs" ? Theme.accent : Theme.text-secondary;
             }
@@ -209,7 +216,7 @@ export component Sidebar inherits Rectangle {
             IconDisc {
                 width: 18px;
                 height: 18px;
-                glass: root.active-nav != "albums";
+                glass: Theme.theme-style-liquid-glass && root.active-nav != "albums";
                 icon-color: root.active-nav == "albums" ? Theme.accent : Theme.text-secondary;
             }
         }
@@ -221,7 +228,7 @@ export component Sidebar inherits Rectangle {
             IconUsers {
                 width: 18px;
                 height: 18px;
-                glass: root.active-nav != "artists";
+                glass: Theme.theme-style-liquid-glass && root.active-nav != "artists";
                 icon-color: root.active-nav == "artists" ? Theme.accent : Theme.text-secondary;
             }
         }
@@ -233,7 +240,7 @@ export component Sidebar inherits Rectangle {
             IconClock {
                 width: 18px;
                 height: 18px;
-                glass: root.active-nav != "recent";
+                glass: Theme.theme-style-liquid-glass && root.active-nav != "recent";
                 icon-color: root.active-nav == "recent" ? Theme.accent : Theme.text-secondary;
             }
         }
@@ -245,7 +252,7 @@ export component Sidebar inherits Rectangle {
             IconHeart {
                 width: 18px;
                 height: 18px;
-                always-glass: root.active-nav != "favourites";
+                always-glass: Theme.theme-style-liquid-glass && root.active-nav != "favourites";
                 filled: root.active-nav == "favourites";
                 icon-color: root.active-nav == "favourites" ? Theme.accent : Theme.text-secondary;
             }
@@ -258,7 +265,7 @@ export component Sidebar inherits Rectangle {
             IconPlaylist {
                 width: 18px;
                 height: 18px;
-                glass: root.active-nav != "playlists";
+                glass: Theme.theme-style-liquid-glass && root.active-nav != "playlists";
                 icon-color: root.active-nav == "playlists" ? Theme.accent : Theme.text-secondary;
             }
         }
@@ -278,11 +285,13 @@ export component Sidebar inherits Rectangle {
             if Theme.dark-mode : IconSun {
                 width: 18px;
                 height: 18px;
+                glass: Theme.theme-style-liquid-glass;
                 icon-color: Theme.text-secondary;
             }
             if !Theme.dark-mode : IconMoon {
                 width: 18px;
                 height: 18px;
+                glass: Theme.theme-style-liquid-glass;
                 icon-color: Theme.text-secondary;
             }
         }
@@ -294,7 +303,7 @@ export component Sidebar inherits Rectangle {
             IconSettings {
                 width: 18px;
                 height: 18px;
-                glass: root.active-nav != "settings";
+                glass: Theme.theme-style-liquid-glass && root.active-nav != "settings";
                 icon-color: root.active-nav == "settings" ? Theme.accent : Theme.text-secondary;
             }
         }

@@ -5,5 +5,5 @@ pub mod engine;
 pub mod error;
 pub mod state;
 
-pub use engine::PlaybackEngine;
+pub use engine::{PlaybackEngine, ReleasedPlayback};
 pub use state::{format_time, PlaybackStatus, RepeatMode, TrackInfo};

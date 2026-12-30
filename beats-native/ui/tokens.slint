@@ -6,6 +6,7 @@
 
 export global Theme {
     in-out property <bool> dark-mode: true;
+    in-out property <bool> theme-style-liquid-glass: false;
     in-out property <bool> theme-style-album-art: false;
     in-out property <bool> match-album-art: true;
     in-out property <int> fixed-accent-index: 0;
@@ -14,8 +15,20 @@ export global Theme {
     in-out property <color> dynamic-accent-hover: #4fe3cd;
     in-out property <color> dynamic-accent-soft: #153330;
 
+    // Fallback accent when Match Album Art has no real cover yet:
+    // Liquid Glass keeps teal-mint (dark) / sky blue (light); Default uses coral-red.
+    property <color> fallback-accent: theme-style-liquid-glass
+        ? (dark-mode ? #3bdac2 : #2cb9f5)
+        : (dark-mode ? #f05a4a : #eb5045);
+    property <color> fallback-accent-hover: theme-style-liquid-glass
+        ? (dark-mode ? #4fe3cd : #45c3f7)
+        : (dark-mode ? #f47264 : #f0665b);
+    property <color> fallback-accent-soft: theme-style-liquid-glass
+        ? (dark-mode ? #153330 : #e2f5fe)
+        : (dark-mode ? #f05a4a29 : #eb50451c);
+
     out property <color> accent: match-album-art
-        ? (has-dynamic-accent ? dynamic-accent : (dark-mode ? #3bdac2 : #2cb9f5))
+        ? (has-dynamic-accent ? dynamic-accent : fallback-accent)
         : (fixed-accent-index == 0 ? #ef5a44
           : fixed-accent-index == 1 ? #6366f1
           : fixed-accent-index == 2 ? #10b981
@@ -23,7 +36,7 @@ export global Theme {
           : fixed-accent-index == 4 ? #f59e0b
           : #f43f5e);
     out property <color> accent-hover: match-album-art
-        ? (has-dynamic-accent ? dynamic-accent-hover : (dark-mode ? #4fe3cd : #45c3f7))
+        ? (has-dynamic-accent ? dynamic-accent-hover : fallback-accent-hover)
         : (fixed-accent-index == 0 ? #f26d59
           : fixed-accent-index == 1 ? #787bf3
           : fixed-accent-index == 2 ? #24c790
@@ -31,7 +44,7 @@ export global Theme {
           : fixed-accent-index == 4 ? #f7a928
           : #f65672);
     out property <color> accent-soft: match-album-art
-        ? (has-dynamic-accent ? dynamic-accent-soft : (dark-mode ? #153330 : #e2f5fe))
+        ? (has-dynamic-accent ? dynamic-accent-soft : fallback-accent-soft)
         : (fixed-accent-index == 0 ? (dark-mode ? #ef5a442b : #ef5a441f)
           : fixed-accent-index == 1 ? (dark-mode ? #6366f12b : #6366f11f)
           : fixed-accent-index == 2 ? (dark-mode ? #10b9812b : #10b9811f)
@@ -44,40 +57,62 @@ export global Theme {
     // Note: Slint `a.mix(b, f)` returns `a * f + b * (1 - f)`.
     property <color> ui-tint: accent;
 
-    // Palette (tints smoothly across entire UI when theme-style-album-art is enabled)
+    // Palette: Default (v11 Windows 11 clean), Liquid Glass (legacy), Album Art (full UI tint)
     out property <color> bg-window: theme-style-album-art
         ? (dark-mode ? ui-tint.mix(#0d1112, 0.14) : ui-tint.mix(#f4f6f8, 0.09))
-        : (dark-mode ? #0d1112 : #f4f6f8);
+        : (theme-style-liquid-glass
+            ? (dark-mode ? #0d1112 : #f4f6f8)
+            : (dark-mode ? #141518 : #ffffff));
     out property <color> bg-sidebar: theme-style-album-art
         ? (dark-mode ? ui-tint.mix(#121617, 0.17) : ui-tint.mix(#e8edf1, 0.12))
-        : (dark-mode ? #121617 : #e8edf1);
+        : (theme-style-liquid-glass
+            ? (dark-mode ? #121617 : #e8edf1)
+            : (dark-mode ? #191b20 : #f3f5f8));
     out property <color> bg-player: theme-style-album-art
         ? (dark-mode ? ui-tint.mix(#121617, 0.16) : ui-tint.mix(#ffffff, 0.07))
-        : (dark-mode ? #121617 : #ffffff);
+        : (theme-style-liquid-glass
+            ? (dark-mode ? #121617 : #ffffff)
+            : (dark-mode ? #141518 : #ffffff));
     out property <color> bg-surface: theme-style-album-art
         ? (dark-mode ? ui-tint.mix(#1d2325, 0.19) : ui-tint.mix(#dce2e7, 0.13))
-        : (dark-mode ? #1d2325 : #dce2e7);
+        : (theme-style-liquid-glass
+            ? (dark-mode ? #1d2325 : #dce2e7)
+            : (dark-mode ? #24272f : #e8ecf1));
     out property <color> bg-surface-hover: theme-style-album-art
         ? (dark-mode ? ui-tint.mix(#252c2f, 0.24) : ui-tint.mix(#d1d9e0, 0.16))
-        : (dark-mode ? #252c2f : #d1d9e0);
+        : (theme-style-liquid-glass
+            ? (dark-mode ? #252c2f : #d1d9e0)
+            : (dark-mode ? #2d313a : #dde3ea));
     out property <color> bg-card: theme-style-album-art
         ? (dark-mode ? ui-tint.mix(#14191b, 0.16) : ui-tint.mix(#ffffff, 0.06))
-        : (dark-mode ? #14191b : #ffffff);
+        : (theme-style-liquid-glass
+            ? (dark-mode ? #14191b : #ffffff)
+            : (dark-mode ? #1b1d22 : #ffffff));
     out property <color> bg-card-inset: theme-style-album-art
         ? (dark-mode ? ui-tint.mix(#1b2123, 0.18) : ui-tint.mix(#f4f6f8, 0.10))
-        : (dark-mode ? #1b2123 : #f4f6f8);
+        : (theme-style-liquid-glass
+            ? (dark-mode ? #1b2123 : #f4f6f8)
+            : (dark-mode ? #22252b : #f4f6f9));
     out property <color> bg-segment: theme-style-album-art
         ? (dark-mode ? ui-tint.mix(#1f2528, 0.20) : ui-tint.mix(#edf0f3, 0.12))
-        : (dark-mode ? #1f2528 : #edf0f3);
+        : (theme-style-liquid-glass
+            ? (dark-mode ? #1f2528 : #edf0f3)
+            : (dark-mode ? #23262e : #edf0f4));
     out property <color> bg-segment-on: theme-style-album-art
         ? (dark-mode ? ui-tint.mix(#14191b, 0.24) : ui-tint.mix(#ffffff, 0.10))
-        : (dark-mode ? #14191b : #ffffff);
+        : (theme-style-liquid-glass
+            ? (dark-mode ? #14191b : #ffffff)
+            : (dark-mode ? #15171b : #ffffff));
     out property <color> border-subtle: theme-style-album-art
         ? (dark-mode ? ui-tint.mix(#22292b, 0.26) : ui-tint.mix(#e2e7ec, 0.18))
-        : (dark-mode ? #22292b : #e2e7ec);
+        : (theme-style-liquid-glass
+            ? (dark-mode ? #22292b : #e2e7ec)
+            : (dark-mode ? #262930 : #e8edf2));
     out property <color> border-control: theme-style-album-art
         ? (dark-mode ? ui-tint.mix(#2d3538, 0.30) : ui-tint.mix(#d5dce2, 0.22))
-        : (dark-mode ? #2d3538 : #d5dce2);
+        : (theme-style-liquid-glass
+            ? (dark-mode ? #2d3538 : #d5dce2)
+            : (dark-mode ? #333741 : #d7dfe8));
 
     out property <color> text-primary:     dark-mode ? #f3f6f8 : #11161a;
     out property <color> text-secondary:   dark-mode ? #8d989d : #5e6a73;
@@ -232,9 +267,46 @@ export global Theme {
     out property <color> glass-lyrics-active-bdr:   accent.with-alpha(dark-mode ? 0.58 : 0.52);
     out property <color> glass-lyrics-active-glow:  accent.with-alpha(dark-mode ? 0.38 : 0.26);
 
+    // Default v11 clean sidebar & floating rounded bottom bar tokens
+    out property <color> default-search-bg:     dark-mode ? #252830 : #e9edf2;
+    out property <color> default-search-border: dark-mode ? #ffffff12 : #d8dfe8;
+    out property <color> default-nav-active-bg: theme-style-album-art
+        ? ui-tint.with-alpha(dark-mode ? 0.20 : 0.14)
+        : (dark-mode ? #272a32 : #e4e9f0);
+    out property <color> default-nav-hover-bg:  dark-mode ? #ffffff0b : #e9edf2;
+
+    out property <color> float-bar-bg: theme-style-album-art
+        ? (dark-mode ? ui-tint.mix(#1a1716, 0.14).with-alpha(0.95) : ui-tint.mix(#fffdfc, 0.08).with-alpha(0.96))
+        : (dark-mode ? ui-tint.mix(#1c1918, 0.07).with-alpha(0.95) : ui-tint.mix(#ffffff, 0.04).with-alpha(0.97));
+    out property <color> float-bar-border:      dark-mode ? #ffffff1c : #0f172a14;
+    out property <color> float-bar-sheen:       dark-mode ? #ffffff16 : #ffffffd9;
+    out property <color> float-bar-shadow:      dark-mode ? #0000007a : #0f172a1a;
+    out property <color> float-thumb-border:    dark-mode ? #ffffff18 : #0f172a12;
+    out property <color> float-play-bg:         accent;
+    out property <color> float-play-glow:       accent.with-alpha(dark-mode ? 0.62 : 0.44);
+    out property <color> float-play-border:     accent.mix(#ffffff, 0.28);
+    out property <color> float-slider-track:    dark-mode ? #ffffff24 : #0f172a1c;
+    out property <color> float-slider-glow:     accent.with-alpha(dark-mode ? 0.46 : 0.28);
+    out property <color> float-icon-active-bg:  accent.with-alpha(dark-mode ? 0.22 : 0.15);
+    out property <color> float-icon-hover-bg:   dark-mode ? #ffffff12 : #0f172a0c;
+
+    // Inline song rename field tokens (Now Playing)
+    out property <color> np-rename-bg:           dark-mode ? #0b0e11c8 : #fffffff0;
+    out property <color> np-rename-border:       dark-mode ? #ffffff36 : #0f172a24;
+    out property <color> np-rename-focus-border: accent;
+    out property <color> np-rename-hover-bg:     dark-mode ? #ffffff10 : #0f172a08;
+
     // Layout metrics
     out property <length> sidebar-width:   216px;
     out property <length> player-height:   76px;
+    out property <length> float-bar-height: 76px;
+    out property <length> float-bar-margin-h: 12px;
+    out property <length> float-bar-margin-bottom: 10px;
+    out property <length> float-bar-radius: 18px;
+    out property <length> float-bar-outer-height: theme-style-liquid-glass
+        ? player-height
+        : (float-bar-height + float-bar-margin-bottom + 4px);
+    out property <length> player-action-size: 32px;
     out property <length> np-cover-lyrics-gap: 72px;
     out property <length> np-lyric-active-size: 22px;
     out property <length> np-lyric-inactive-size: 16px;
@@ -267,6 +339,7 @@ export global Theme {
     out property <length> text-page-title: 32px;
     out property <length> text-section:    16px;
     out property <length> text-brand:      16px;
+    out property <length> text-brand-large: 22px;
     out property <length> text-body:       13px;
     out property <length> text-nav:        13.5px;
     out property <length> text-card-title: 12.5px;

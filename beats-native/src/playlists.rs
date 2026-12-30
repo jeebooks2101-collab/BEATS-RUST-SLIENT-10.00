@@ -157,6 +157,34 @@ impl PlaylistStore {
         pl.song_paths.retain(|p| !p.eq_ignore_ascii_case(song_path));
         pl.song_paths.len() != before
     }
+
+    pub fn replace_song_path(&mut self, old_path: &str, new_path: &str) -> bool {
+        let old_trimmed = old_path.trim();
+        let new_trimmed = new_path.trim();
+        if old_trimmed.is_empty() || new_trimmed.is_empty() {
+            return false;
+        }
+        let mut changed = false;
+        for pl in &mut self.playlists {
+            let mut next_paths: Vec<String> = Vec::with_capacity(pl.song_paths.len());
+            for existing in pl.song_paths.drain(..) {
+                let candidate = if existing.eq_ignore_ascii_case(old_trimmed) {
+                    changed = true;
+                    new_trimmed.to_owned()
+                } else {
+                    existing
+                };
+                if !next_paths
+                    .iter()
+                    .any(|p| p.eq_ignore_ascii_case(&candidate))
+                {
+                    next_paths.push(candidate);
+                }
+            }
+            pl.song_paths = next_paths;
+        }
+        changed
+    }
 }
 
 fn try_read_store(path: &Path) -> Option<PlaylistStore> {
@@ -221,6 +249,15 @@ mod tests {
         store.save_to_folder(&dir.path).unwrap();
         let after = PlaylistStore::load_from_folder(&dir.path).unwrap();
         assert!(after.playlists.is_empty());
+    }
+
+    #[test]
+    fn playlist_replace_song_path_updates_and_dedups() {
+        let mut store = PlaylistStore::default();
+        let id = store.create("Mix").unwrap();
+        store.add_song(&id, r"D:\Music\old.mp3");
+        assert!(store.replace_song_path(r"D:\Music\OLD.mp3", r"D:\Music\new.mp3"));
+        assert_eq!(store.playlists[0].song_paths, vec![r"D:\Music\new.mp3"]);
     }
 
     #[test]

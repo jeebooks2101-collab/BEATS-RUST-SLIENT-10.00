@@ -5,6 +5,7 @@ mod library;
 mod lyrics;
 mod playback;
 mod playlists;
+mod rename;
 mod scanner;
 mod state;
 mod text;
@@ -31,8 +32,8 @@ use covers::{
 use library::{compute_grid_columns, Library, SongRecord};
 use lyrics::{
     active_line_index, find_matching_lrc, format_lrc_timestamp, import_lrc_file,
-    index_lyrics_folder, parse_lrc, save_lrc_with_backup, target_lrc_path, validate_lrc_text,
-    ParsedLyrics,
+    index_lyrics_folder, normalize_stem, parse_lrc, save_lrc_with_backup, target_lrc_path,
+    validate_lrc_text, ParsedLyrics,
 };
 use playback::{format_time, PlaybackEngine, PlaybackStatus, RepeatMode, TrackInfo};
 use playlists::PlaylistStore;
@@ -251,7 +252,7 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
-    // Theme Style toggle (0 = Current, 1 = Album Art)
+    // Theme Style toggle (0 = Default, 1 = Liquid Glass, 2 = Album Art)
     {
         let weak = window.as_weak();
         let state = Rc::clone(&app_state);
@@ -260,8 +261,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             };
             let style = ThemeStyle::from_ui_index(style_idx);
-            let album_art = style == ThemeStyle::AlbumArt;
-            w.global::<Theme>().set_theme_style_album_art(album_art);
+            let theme = w.global::<Theme>();
+            theme.set_theme_style_liquid_glass(style == ThemeStyle::LiquidGlass);
+            theme.set_theme_style_album_art(style == ThemeStyle::AlbumArt);
             w.set_theme_style(style.to_ui_index());
 
             let mut s = state.borrow_mut();
@@ -1024,6 +1026,21 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    // Inline song + matching lyrics rename (double-click title block in Now Playing)
+    {
+        let weak = window.as_weak();
+        let eng = Rc::clone(&engine);
+        let lib = Rc::clone(&library);
+        let rt = Rc::clone(&runtime);
+        let state = Rc::clone(&app_state);
+        window.on_rename_active_song(move |raw_name| {
+            let Some(w) = weak.upgrade() else {
+                return;
+            };
+            rename_active_song_in_place(&w, &eng, &lib, &rt, &state, raw_name.as_str());
+        });
+    }
+
     // Lyrics editor & Import .lrc callbacks
     {
         let weak = window.as_weak();
@@ -1695,9 +1712,9 @@ fn apply_state_to_ui(window: &BeatsWindow, state: &AppState) {
     let fixed_index = state.accent_fixed_index.min(MAX_ACCENT_INDEX) as i32;
 
     let theme = window.global::<Theme>();
-    let theme_style_album_art = state.theme_style == ThemeStyle::AlbumArt;
     theme.set_dark_mode(dark_mode);
-    theme.set_theme_style_album_art(theme_style_album_art);
+    theme.set_theme_style_liquid_glass(state.theme_style == ThemeStyle::LiquidGlass);
+    theme.set_theme_style_album_art(state.theme_style == ThemeStyle::AlbumArt);
     theme.set_match_album_art(match_art);
     theme.set_has_dynamic_accent(false);
     theme.set_fixed_accent_index(fixed_index);
@@ -1938,6 +1955,180 @@ fn refresh_lyrics_folder(
     window.set_lyrics_matched_count(matched_items.len() as i32);
     window.set_songs_with_lyrics(ModelRc::from(Rc::new(VecModel::from(matched_items))));
     refresh_songs_list_and_grid(window, library, runtime, state);
+}
+
+fn refresh_songs_with_lyrics_model(
+    window: &BeatsWindow,
+    library: &Rc<RefCell<Library>>,
+    runtime: &Rc<RefCell<AppRuntime>>,
+) {
+    let rt = runtime.borrow();
+    let mut matched_items = Vec::new();
+    for song in &library.borrow().songs {
+        if let Some(lrc_path) = find_matching_lrc(&song.path, &rt.lrc_index) {
+            let lrc_name = lrc_path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            matched_items.push(SongLyricItem {
+                title: song.title.as_str().into(),
+                artist: song.artist.as_str().into(),
+                lrc_name: lrc_name.into(),
+            });
+        }
+    }
+    window.set_lyrics_matched_count(matched_items.len() as i32);
+    window.set_songs_with_lyrics(ModelRc::from(Rc::new(VecModel::from(matched_items))));
+}
+
+fn rename_active_song_in_place(
+    window: &BeatsWindow,
+    engine: &Rc<PlaybackEngine>,
+    library: &Rc<RefCell<Library>>,
+    runtime: &Rc<RefCell<AppRuntime>>,
+    state: &Rc<RefCell<AppState>>,
+    raw_name: &str,
+) {
+    let clean_name = match rename::validate_song_name(raw_name) {
+        Ok(name) => name,
+        Err(msg) => {
+            window.set_error_message(msg.into());
+            return;
+        }
+    };
+
+    let (old_path, current_title, matched_lrc) = {
+        let rt = runtime.borrow();
+        let Some(path) = rt.active_song_path.clone() else {
+            window.set_error_message("Play a song first to rename it.".into());
+            return;
+        };
+        let matched = find_matching_lrc(&path, &rt.lrc_index);
+        (path, rt.active_song_title.clone(), matched)
+    };
+
+    let old_stem = old_path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if clean_name == old_stem && clean_name == current_title {
+        return;
+    }
+
+    // Release the OS file handle on Windows before attempting to rename the playing song.
+    let released = engine.release_for_rename();
+    if let Some(ref track) = released.track {
+        if !rename::is_same_path_case_insensitive(&track.path, &old_path) {
+            engine.restore_after_rename(
+                track.path.clone(),
+                track.clone(),
+                released.position_secs,
+                released.was_playing,
+            );
+            window.set_error_message("Active track changed before rename could finish.".into());
+            return;
+        }
+    }
+
+    match rename::rename_song_and_lyrics(&old_path, matched_lrc.as_deref(), &clean_name) {
+        Ok(outcome) => {
+            let old_str = old_path.to_string_lossy().into_owned();
+            let new_str = outcome.new_audio_path.to_string_lossy().into_owned();
+
+            // Update in-memory Library record in place so existing row index maps remain valid.
+            {
+                let mut lib = library.borrow_mut();
+                for song in &mut lib.songs {
+                    if rename::is_same_path_case_insensitive(&song.path, &old_path) {
+                        song.path = outcome.new_audio_path.clone();
+                        song.title = outcome.new_title.clone();
+                    }
+                }
+            }
+
+            // Update runtime state and lyrics index without resetting live synced lyrics.
+            let playlists_changed = {
+                let mut rt = runtime.borrow_mut();
+                rt.active_song_path = Some(outcome.new_audio_path.clone());
+                rt.active_song_title = outcome.new_title.clone();
+                if outcome.lrc_renamed {
+                    if let (Some(old_lrc), Some(new_lrc)) =
+                        (matched_lrc.as_ref(), outcome.new_lrc_path.as_ref())
+                    {
+                        if let Some(old_lrc_stem) = old_lrc.file_stem().and_then(|s| s.to_str()) {
+                            let old_key = normalize_stem(old_lrc_stem);
+                            if rt
+                                .lrc_index
+                                .get(&old_key)
+                                .is_some_and(|p| rename::is_same_path_case_insensitive(p, old_lrc))
+                            {
+                                rt.lrc_index.remove(&old_key);
+                            }
+                        }
+                        if let Some(new_lrc_stem) = new_lrc.file_stem().and_then(|s| s.to_str()) {
+                            rt.lrc_index
+                                .insert(normalize_stem(new_lrc_stem), new_lrc.clone());
+                        }
+                    }
+                }
+                rt.playlist_store.replace_song_path(&old_str, &new_str)
+            };
+
+            let state_changed = {
+                let mut s = state.borrow_mut();
+                s.replace_song_path(&old_str, &new_str)
+            };
+            if state_changed {
+                save_state_or_banner(window, &state.borrow());
+            }
+            if playlists_changed {
+                persist_playlists(window, runtime, state);
+            }
+
+            // Resume playback smoothly at the saved timestamp with the renamed track info.
+            if let Some(mut new_track) = released.track {
+                new_track.path = outcome.new_audio_path.clone();
+                new_track.title = outcome.new_title.clone();
+                engine.restore_after_rename(
+                    old_path,
+                    new_track,
+                    released.position_secs,
+                    released.was_playing,
+                );
+            } else {
+                engine.update_queue_track(
+                    old_path,
+                    outcome.new_audio_path,
+                    outcome.new_title.clone(),
+                );
+            }
+
+            window.set_current_title(outcome.new_title.as_str().into());
+            if let Some(warn) = outcome.tag_warning {
+                window.set_error_message(
+                    format!("Song renamed, but embedded title tag could not be updated: {warn}")
+                        .into(),
+                );
+            } else {
+                window.set_error_message("".into());
+            }
+
+            refresh_all_song_models_favourites(window, library, runtime, state);
+            rebuild_grid_models(window, library, runtime, state);
+            refresh_songs_with_lyrics_model(window, library, runtime);
+        }
+        Err(msg) => {
+            if let Some(orig_track) = released.track {
+                engine.restore_after_rename(
+                    old_path,
+                    orig_track,
+                    released.position_secs,
+                    released.was_playing,
+                );
+            }
+            window.set_error_message(msg.into());
+        }
+    }
 }
 
 fn can_mutate_playlists(state: &AppState) -> bool {

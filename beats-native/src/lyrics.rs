@@ -346,7 +346,7 @@ pub fn import_lrc_file(source: &Path, target: &Path) -> Result<(String, Validati
     Ok((text, report, bak))
 }
 
-fn normalize_stem(stem: &str) -> String {
+pub fn normalize_stem(stem: &str) -> String {
     stem.trim().to_lowercase()
 }
 

@@ -430,7 +430,7 @@ export component SettingsView inherits Rectangle {
     in-out property <int> lyrics-line-spacing: 100; // 100..=250; default 100%
 
     // Appearance state (synced with Theme global and persisted in state.json).
-    in-out property <int> theme-style: 0; // 0 = Current, 1 = Album Art
+    in-out property <int> theme-style: 0; // 0 = Default, 1 = Liquid Glass, 2 = Album Art
     in-out property <bool> match-album-art: true;
     in-out property <int> selected-swatch: 0;
     in-out property <int> now-playing-bg: 0; // 0 = Blur cover, 1 = Colour gradient
@@ -1833,7 +1833,7 @@ export component SettingsView inherits Rectangle {
                         Hairline {}
                     }
 
-                    // Row 2: Theme Style (Current / Album Art)
+                    // Row 2: Theme Style (Default / Liquid Glass / Album Art)
                     HorizontalLayout {
                         padding: 20px;
                         spacing: 16px;
@@ -1852,8 +1852,10 @@ export component SettingsView inherits Rectangle {
 
                             Text {
                                 text: root.theme-style == 1
-                                    ? "Entire UI follows the active album art or selected accent color."
-                                    : "Keep the Current neutral theme.";
+                                    ? "Previous Liquid Glass look with logo, glass icons, and classic bottom bar."
+                                    : (root.theme-style == 2
+                                        ? "Entire UI follows the active album art or selected accent color."
+                                        : "Crisp v11 look with floating bottom bar and text-only Beats wordmark.");
                                 font-size: 12px;
                                 color: Theme.text-secondary;
                                 wrap: word-wrap;
@@ -1875,7 +1877,7 @@ export component SettingsView inherits Rectangle {
 
                                     Rectangle {
                                         height: 30px;
-                                        width: cur-opt.preferred-width;
+                                        width: def-opt.preferred-width;
                                         border-radius: 7px;
                                         background: root.theme-style == 0 ? Theme.bg-segment-on : transparent;
 
@@ -1884,19 +1886,20 @@ export component SettingsView inherits Rectangle {
                                             clicked => {
                                                 if root.theme-style != 0 {
                                                     root.theme-style = 0;
+                                                    Theme.theme-style-liquid-glass = false;
                                                     Theme.theme-style-album-art = false;
                                                     root.theme-style-changed(0);
                                                 }
                                             }
                                         }
 
-                                        cur-opt := HorizontalLayout {
-                                            padding-left: 14px;
-                                            padding-right: 14px;
+                                        def-opt := HorizontalLayout {
+                                            padding-left: 12px;
+                                            padding-right: 12px;
                                             alignment: center;
 
                                             Text {
-                                                text: "Current";
+                                                text: "Default";
                                                 font-size: 12.5px;
                                                 font-weight: root.theme-style == 0 ? 700 : 500;
                                                 color: root.theme-style == 0 ? Theme.text-primary : Theme.text-secondary;
@@ -1907,7 +1910,7 @@ export component SettingsView inherits Rectangle {
 
                                     Rectangle {
                                         height: 30px;
-                                        width: art-opt.preferred-width;
+                                        width: lg-opt.preferred-width;
                                         border-radius: 7px;
                                         background: root.theme-style == 1 ? Theme.bg-segment-on : transparent;
 
@@ -1916,22 +1919,56 @@ export component SettingsView inherits Rectangle {
                                             clicked => {
                                                 if root.theme-style != 1 {
                                                     root.theme-style = 1;
-                                                    Theme.theme-style-album-art = true;
+                                                    Theme.theme-style-liquid-glass = true;
+                                                    Theme.theme-style-album-art = false;
                                                     root.theme-style-changed(1);
                                                 }
                                             }
                                         }
 
+                                        lg-opt := HorizontalLayout {
+                                            padding-left: 12px;
+                                            padding-right: 12px;
+                                            alignment: center;
+
+                                            Text {
+                                                text: "Liquid Glass";
+                                                font-size: 12.5px;
+                                                font-weight: root.theme-style == 1 ? 700 : 500;
+                                                color: root.theme-style == 1 ? Theme.text-primary : Theme.text-secondary;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        height: 30px;
+                                        width: art-opt.preferred-width;
+                                        border-radius: 7px;
+                                        background: root.theme-style == 2 ? Theme.bg-segment-on : transparent;
+
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                if root.theme-style != 2 {
+                                                    root.theme-style = 2;
+                                                    Theme.theme-style-liquid-glass = false;
+                                                    Theme.theme-style-album-art = true;
+                                                    root.theme-style-changed(2);
+                                                }
+                                            }
+                                        }
+
                                         art-opt := HorizontalLayout {
-                                            padding-left: 14px;
-                                            padding-right: 14px;
+                                            padding-left: 12px;
+                                            padding-right: 12px;
                                             alignment: center;
 
                                             Text {
                                                 text: "Album Art";
                                                 font-size: 12.5px;
-                                                font-weight: root.theme-style == 1 ? 700 : 500;
-                                                color: root.theme-style == 1 ? Theme.accent : Theme.text-secondary;
+                                                font-weight: root.theme-style == 2 ? 700 : 500;
+                                                color: root.theme-style == 2 ? Theme.accent : Theme.text-secondary;
                                                 vertical-alignment: center;
                                             }
                                         }

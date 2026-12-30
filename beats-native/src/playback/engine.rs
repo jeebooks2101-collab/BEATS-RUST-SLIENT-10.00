@@ -12,6 +12,13 @@ use rodio::{DeviceSinkBuilder, MixerDeviceSink, Player};
 use super::decoder;
 use super::state::{clamp_seek, PlaybackSnapshot, PlaybackStatus, TrackInfo, TransportState};
 
+#[derive(Debug, Clone)]
+pub struct ReleasedPlayback {
+    pub track: Option<TrackInfo>,
+    pub position_secs: f64,
+    pub was_playing: bool,
+}
+
 enum Command {
     PlayTrack { track: TrackInfo },
     TogglePlayPause,
@@ -26,6 +33,18 @@ enum Command {
     CycleRepeat,
     SetQueue(Vec<TrackInfo>),
     SetQueueAndPlay { tracks: Vec<TrackInfo>, start_index: usize },
+    ReleaseForRename { reply: Sender<ReleasedPlayback> },
+    RestoreAfterRename {
+        old_path: PathBuf,
+        new_track: TrackInfo,
+        position_secs: f64,
+        resume: bool,
+    },
+    UpdateQueueTrack {
+        old_path: PathBuf,
+        new_path: PathBuf,
+        new_title: String,
+    },
     Stop,
     Shutdown,
 }
@@ -125,6 +144,61 @@ impl PlaybackEngine {
 
     pub fn stop(&self) {
         let _ = self.tx.send(Command::Stop);
+    }
+
+    /// Synchronously closes the active audio file handle so Windows allows renaming
+    /// the playing song without sharing violations or crashes.
+    pub fn release_for_rename(&self) -> ReleasedPlayback {
+        let (reply_tx, reply_rx) = mpsc::channel();
+        if self.tx.send(Command::ReleaseForRename { reply: reply_tx }).is_err() {
+            return ReleasedPlayback {
+                track: None,
+                position_secs: 0.0,
+                was_playing: false,
+            };
+        }
+        reply_rx
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap_or(ReleasedPlayback {
+                track: None,
+                position_secs: 0.0,
+                was_playing: false,
+            })
+    }
+
+    /// Re-opens the track (at its new or original path), updates matching queue entries,
+    /// seeks back to the saved position, and smoothly resumes or stays paused.
+    pub fn restore_after_rename(
+        &self,
+        old_path: PathBuf,
+        new_track: TrackInfo,
+        position_secs: f64,
+        resume: bool,
+    ) {
+        if let Ok(mut snap) = self.snapshot.lock() {
+            snap.current_track = Some(new_track.clone());
+            snap.position_secs = position_secs;
+            snap.status = if resume {
+                PlaybackStatus::Playing
+            } else {
+                PlaybackStatus::Paused
+            };
+        }
+        let _ = self.tx.send(Command::RestoreAfterRename {
+            old_path,
+            new_track,
+            position_secs,
+            resume,
+        });
+    }
+
+    /// Updates matching queue entries when a song path/title changes in place.
+    pub fn update_queue_track(&self, old_path: PathBuf, new_path: PathBuf, new_title: String) {
+        let _ = self.tx.send(Command::UpdateQueueTrack {
+            old_path,
+            new_path,
+            new_title,
+        });
     }
 }
 
@@ -379,6 +453,88 @@ fn run_worker(rx: Receiver<Command>, snapshot: Arc<Mutex<PlaybackSnapshot>>) {
                     }
                     Command::ToggleShuffle => transport.toggle_shuffle(),
                     Command::CycleRepeat => transport.cycle_repeat(),
+                    Command::ReleaseForRename { reply } => {
+                        let was_playing = status == PlaybackStatus::Playing;
+                        if let Some(p) = player.take() {
+                            p.clear();
+                            drop(p);
+                        }
+                        // Allow the OS audio thread to close the underlying file handle on Windows.
+                        thread::sleep(Duration::from_millis(60));
+                        if current_track.is_some() {
+                            status = PlaybackStatus::Paused;
+                        }
+                        let _ = reply.send(ReleasedPlayback {
+                            track: current_track.clone(),
+                            position_secs,
+                            was_playing,
+                        });
+                    }
+                    Command::RestoreAfterRename {
+                        old_path,
+                        new_track,
+                        position_secs: saved_pos,
+                        resume,
+                    } => {
+                        let old_str = old_path.to_string_lossy();
+                        for entry in &mut transport.queue {
+                            if entry.path.to_string_lossy().eq_ignore_ascii_case(&old_str) {
+                                entry.path = new_track.path.clone();
+                                entry.title = new_track.title.clone();
+                            }
+                        }
+                        match decoder::open_file(&new_track.path) {
+                            Ok(opened) => {
+                                let vol = transport.effective_volume();
+                                if let Err(err) = ensure_player(&mut device_sink, &mut player, vol)
+                                {
+                                    last_error = Some(err);
+                                    status = PlaybackStatus::Stopped;
+                                } else {
+                                    duration_secs = opened.duration_secs;
+                                    let target = clamp_seek(saved_pos, duration_secs);
+                                    if let Some(p) = player.as_ref() {
+                                        p.clear();
+                                        p.set_volume(vol);
+                                        p.append(opened.source);
+                                        if target > 0.0 {
+                                            let _ = p.try_seek(Duration::from_secs_f64(target));
+                                        }
+                                        if resume {
+                                            p.play();
+                                            status = PlaybackStatus::Playing;
+                                        } else {
+                                            p.pause();
+                                            status = PlaybackStatus::Paused;
+                                        }
+                                    }
+                                    position_secs = target;
+                                    current_track = Some(new_track);
+                                    last_error = None;
+                                }
+                            }
+                            Err(err) => {
+                                current_track = Some(new_track);
+                                last_error = Some(format!(
+                                    "Song renamed, but playback could not resume: {err}"
+                                ));
+                                status = PlaybackStatus::Stopped;
+                            }
+                        }
+                    }
+                    Command::UpdateQueueTrack {
+                        old_path,
+                        new_path,
+                        new_title,
+                    } => {
+                        let old_str = old_path.to_string_lossy();
+                        for entry in &mut transport.queue {
+                            if entry.path.to_string_lossy().eq_ignore_ascii_case(&old_str) {
+                                entry.path = new_path.clone();
+                                entry.title = new_title.clone();
+                            }
+                        }
+                    }
                     Command::Stop => {
                         if let Some(p) = player.as_ref() {
                             p.clear();

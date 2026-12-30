@@ -1,6 +1,6 @@
 [package]
 name = "beats-native"
-version = "8.2.0"
+version = "11.0.0"
 edition = "2021"
 description = "Beats — offline Windows 11 music player with synced lyrics (Rust + Slint)"
 authors = ["Beats"]

@@ -118,7 +118,7 @@ export component BeatsWindow inherits Window {
     in-out property <int> lyrics-matched-count: 0;
     in-out property <bool> lyrics-folder-missing: false;
     in-out property <[SongLyricItem]> songs-with-lyrics;
-    in-out property <int> theme-style: 0; // 0 = Current, 1 = Album Art
+    in-out property <int> theme-style: 0; // 0 = Default, 1 = Liquid Glass, 2 = Album Art
     in-out property <bool> match-album-art: true;
     in-out property <int> selected-swatch: 0;
     in-out property <int> lyrics-font-style: 0;
@@ -223,6 +223,7 @@ export component BeatsWindow inherits Window {
     callback seek-changed(float);
     callback seek-to-time(float);
     callback edit-lyrics();
+    callback rename-active-song(string);
     callback editor-text-changed(string);
     callback editor-insert-timestamp();
     callback editor-save();
@@ -294,6 +295,7 @@ export component BeatsWindow inherits Window {
                     toggle-favourite => { root.toggle-favourite(); }
                     open-editor => { root.edit-lyrics(); }
                     open-import => { root.open-import-lyrics(); }
+                    rename-song(new-name) => { root.rename-active-song(new-name); }
                     seek-to-time(t) => { root.seek-to-time(t); }
                     resync-clicked => { root.resync-lyrics(); }
                 }
@@ -530,7 +532,8 @@ export component BeatsWindow inherits Window {
                     }
                     now-playing-bg-changed(mode) => { root.now-playing-bg-changed(mode); }
                     theme-style-changed(style) => {
-                        Theme.theme-style-album-art = (style == 1);
+                        Theme.theme-style-liquid-glass = (style == 1);
+                        Theme.theme-style-album-art = (style == 2);
                         root.theme-style-changed(style);
                     }
                     settings-spacing-changed(px) => { root.settings-spacing-changed(px); }
